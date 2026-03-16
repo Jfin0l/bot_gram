@@ -6,7 +6,7 @@ Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada par
 
 - **Arquitectura Multi-Exchange (Factory Pattern):** Soporte nativo para Binance con infraestructura lista para Bybit y OKX.
 - **Captura Ultra-Rápida:** Ingesta de 100+ anuncios por lado (200+ por par) cada 60 segundos, optimizada para baja latencia.
-- **Merchant Intelligence (v2.1):** Seguimiento persistente por ID único (`userNo`). Cálculo de **Automation Score (0-100)** basado en frecuencia de cambios, persistencia en Top y velocidad de relist.
+- **Market Participant Analytics (v2.2):** Seguimiento persistente por ID único (`userNo`). Cálculo de **Automation Likelihood (0-100%)** basado en frecuencia de cambios, persistencia en Top y velocidad de relist.
 - **Muros de Liquidez (v2.1):** Identificación automática de soportes y resistencias (walls) en el Top 50 de anuncios.
 - **Mapas de Calor (Heatmaps):** Visualización histórica de spreads en bloques de 1 hora convertidos a **zona horaria local**.
 - **Análisis de Profundidad (Depth):** Simulación de slippage para órdenes desde $1k hasta $50k filtrado por banco.
@@ -37,11 +37,11 @@ Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada par
 - `/depth muro` — **NUEVO.** Detalle de muros de liquidez (Posición, Volumen, Precio).
 - `/depth <banco>` — **NUEVO.** Profundidad y slippage filtrado por banco específico.
 
-### 👤 Inteligencia de Comerciantes (`/merchant`)
-- `/merchant @usuario` — Perfil forense con **Automation Score**, ID único de exchange y clasificación (Humano/Bot).
-- `/merchant bots` — Ranking histórico de algoritmos detectados por comportamiento anómalo.
-- `/merchant grandes` — Identifica a los "Market Makers" (comerciantes ballena).
-- `/merchant estables` — Rankings por spread consistente en el tiempo.
+### 👤 ANÁLISIS DE PARTICIPANTES (`/merchant`)
+- `/merchant @usuario` — Perfil analítico con **Automation Likelihood Model**, ID único de exchange y análisis de patrones.
+- `/merchant auto` — Ranking de probabilidad de automatización basado en comportamiento.
+- `/merchant liquid` — Identifica proveedores de liquidez predominantes (Market Makers).
+- `/merchant stable` — Rankings por persistencia de spread intradía.
 
 ### 📈 Volatilidad y Otros
 - `/volatilidad` — Historial de cambios de precio (6h) con interpretación de riesgo.

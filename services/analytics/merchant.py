@@ -288,33 +288,36 @@ def _build_merchant_profile(name: str, pair: str) -> str:
 
     # 3. Score visual
     score = intel.get('score', 0)
-    classification = intel.get('classification', 'HUMANO')
+    classification = intel.get('classification', 'BAJA')
     
-    if classification == "BOT/ALGORITMO":
+    if classification == "ALTA":
         intel_emoji = "🤖"
-    elif classification == "ACTIVO":
+        cl_text = "ALTA"
+    elif classification == "MEDIA":
         intel_emoji = "⚡"
+        cl_text = "MEDIA"
     else:
         intel_emoji = "👤"
+        cl_text = "BAJA"
 
     lines = [
-        f"{intel_emoji} <b>INTELIGENCIA DE MERCHANT</b>",
+        f"{intel_emoji} <b>ANÁLISIS DE PARTICIPANTE DE MERCADO</b>",
         f"• Nombre: <code>{name}</code>",
         f"• ID: <code>{m_id or 'N/A'}</code>",
-        f"• Clasificación: <b>{classification}</b>",
-        f"• Automation Score: <b>{score}/100</b>",
+        f"• Probabilidad de Automatización: <b>{cl_text}</b>",
+        f"• Automation Likelihood Model: <b>{score}%</b>",
         "",
-        "📊 <b>Flujo Reciente (24h)</b>",
-        f"• Frecuencia: {intel['metrics'].get('changes_24h', 0)} cambios",
-        f"• Persistencia Top 3: {intel['metrics'].get('persistence_top3_pct', 0)}%",
+        "📊 <b>Análisis de Patrones de Comportamiento (24h)</b>",
+        f"• Frecuencia de cambio de precio: <b>{intel['metrics'].get('changes_24h', 0)}</b> events",
+        f"• Persistencia en Top 3: <b>{intel['metrics'].get('persistence_top3_pct', 0)}%</b>",
         "",
-        "📊 <b>Actividad (última hora)</b>",
-        f"• Anuncios publicados (1h): {count}",
-        f"• Volumen total: <b>{format_vol(vol)} USDT</b>",
+        "📊 <b>Muestreo Estadístico (última hora)</b>",
+        f"• Puntos de datos capturados: <b>{count}</b>",
+        f"• Volumen detectado: <b>{format_vol(vol)} USDT</b>",
         "",
-        "💰 <b>Precios</b>",
+        "💰 <b>Análisis de Precios</b>",
         f"• Precio promedio: <b>{format_num(avg_price)} {currency}</b>",
-        f"• Estabilidad: {stability}",
+        f"• Estabilidad observada: <b>{stability}</b>",
     ]
 
     meta = {
@@ -355,12 +358,11 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
     - /merchant top          : Top 10 global (alias)
     - /merchant buy          : Top 10 compradores
     - /merchant sell         : Top 10 vendedores
-    - /merchant bots         : Detecta posibles bots
-    - /merchant grandes      : Merchants con alto volumen
-    - /merchant estables     : Merchants con spread consistente
-    - /merchant rapidos      : Merchants con alta frecuencia de operaciones
-    - /merchant search <txt> : Buscar merchants por nombre parcial
-    - /merchant @<nombre>    : Perfil del merchant especifico
+    - /merchant auto         : Ranking de probabilidad de automatización
+    - /merchant liquid       : Proveedores de liquidez (Market Makers)
+    - /merchant stable       : Análisis de persistencia de spread
+    - /merchant search <txt> : Buscar participantes por nombre parcial
+    - /merchant @<nombre>    : Perfil analítico del participante
     """
     token = (" ".join(args)).strip().lower() if args else 'top'
 
@@ -384,21 +386,19 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
     if token == 'sell':
         merchants = _top_merchants(pair, side='sell', limit=10)
         return _format_merchant_list(merchants, "TOP VENDEDORES", "Quienes mejor venden")
-
+    # CASO 4: Modelo de Probabilidad de Automatización (Anteriormente /bots)
     # ===========================================
-    # CASO 4: Deteccion de bots
-    # ===========================================
-    if token == 'bots':
+    if token in ('bots', 'auto'):
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         
-        # Obtener los top bots segun score y actividad reciente
+        # Obtener los top según score y actividad reciente
         cur.execute(
             """
             SELECT nickname, automation_score, classification 
             FROM merchant_registry 
-            WHERE automation_score > 60 OR classification = 'BOT/ALGORITMO'
+            WHERE automation_score > 60 OR classification IN ('ALTA', 'BOT/ALGORITMO')
             ORDER BY automation_score DESC 
             LIMIT 10
             """
@@ -407,25 +407,26 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
         conn.close()
 
         if not suspects:
-            return "✅ No se han detectado merchants con comportamiento algorítmico significativo en el historial."
+            return "✅ No se han detectado patrones de automatización significativos en el historial."
 
-        lines = ["🤖 <b>ALGORITMOS Y BOTS DETECTADOS</b>", ""]
-        lines.append("<code> #  Merchant      Score   Tipo </code>")
-        lines.append("<code>---  ----------  ------  ---------</code>")
+        lines = ["🤖 <b>AUTOMATION LIKELIHOOD MODEL</b>", ""]
+        lines.append("<code> #  Participante  Prob.   Nivel</code>")
+        lines.append("<code>---  ------------  -----  ---------</code>")
         
         for i, s in enumerate(suspects, 1):
-            name = (s['nickname'] or 'N/D')[:10]
+            name = (s['nickname'] or 'N/D')[:12]
             score = s['automation_score']
             cl = s['classification']
-            lines.append(f"<code>{i:2d}  @{name:<10}  {score:>5.1f}   {cl}</code>")
+            if cl == 'BOT/ALGORITMO': cl = 'ALTA' # Migración on-the-fly
+            lines.append(f"<code>{i:2d}  @{name:<12}  {score:>4.1f}%  {cl}</code>")
 
-        lines.append("\n💡 <i>Detección basada en frecuencia de cambios, persistencia en Top y velocidad de relist (7 días).</i>")
+        lines.append("\n💡 <i>Análisis estadístico basado en frecuencia de cambios y persistencia en Top (7 días).</i>")
         return "\n".join(lines)
 
     # ===========================================
-    # CASO 5: Merchants grandes
+    # CASO 5: Proveedores de Liquidez (Anteriormente /grandes)
     # ===========================================
-    if token == 'grandes':
+    if token in ('grandes', 'liquid'):
         rw = get_global()
         if not rw:
             return "⚠️ RAM no inicializada"
@@ -447,17 +448,17 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
                     bigs.append((m, vol, count))
 
         if not bigs:
-            return "⚠️ No se encontraron merchants grandes en la última hora."
+            return "⚠️ No se encontraron proveedores de liquidez significativos en la última hora."
 
-        lines = ["🏦 <b>MERCHANTS DESTACADOS</b>", ""]
+        lines = ["🏦 <b>MARKET PARTICIPANT ANALYTICS: LIQUID</b>", ""]
         for m, v, c in sorted(bigs, key=lambda x: x[1], reverse=True)[:10]:
             lines.append(
                 f"• <code>@{m:<12}</code>: Vol: <b>{format_vol(v):>8}</b> USDT | Ads: <b>{c:>3}</b>")
 
         meta = {
-            "type": "merchant_bigs",
+            "type": "market_participant_liquid",
             "count": len(bigs),
-            "top_merchants": [b[0] for b in sorted(bigs, key=lambda x: x[1], reverse=True)[:5]]
+            "top_participants": [b[0] for b in sorted(bigs, key=lambda x: x[1], reverse=True)[:5]]
         }
         return "\n".join(lines) + ai_meta(meta)
 
@@ -483,9 +484,9 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
         return "\n".join(lines)
 
     # ===========================================
-    # CASO 8: Merchants estables
+    # CASO 8: Análisis de persistencia de spread (Anteriormente /estables)
     # ===========================================
-    if token == 'estables':
+    if token in ('estables', 'stable'):
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
 
@@ -510,25 +511,25 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
         conn.close()
 
         if not rows:
-            return f"⚠️ No hay suficientes datos de merchants estables para {pair} hoy."
+            return f"⚠️ No hay suficientes datos analíticos para {pair} hoy."
 
-        lines = [f"📊 <b>MERCHANTS ESTABLES ({pair})</b>", ""]
-        lines.append("<code> #  Merchant      Spread   Volumen </code>")
-        lines.append("<code>---  ----------  -------  ---------</code>")
+        lines = [f"📊 <b>MARKET PARTICIPANT ANALYTICS: STABLE</b>", ""]
+        lines.append("<code> #  Participante  Spread   Volumen </code>")
+        lines.append("<code>---  ------------  -------  ---------</code>")
 
         for idx, row in enumerate(rows, 1):
-            merchant = row[0][:10]
+            merchant = row[0][:12]
             spread = abs(((row[4] or 0) - (row[5] or 0)) / (row[5] or 1) * 100)
             volumen = row[3] or 0
 
             lines.append(
-                f"<code>{idx:2d}  @{merchant:<10}  {spread:>5.2f}%  {format_vol(volumen):>9}</code>"
+                f"<code>{idx:2d}  @{merchant:<12}  {spread:>5.2f}%  {format_vol(volumen):>9}</code>"
             )
 
-        lines.append("\n💡 <i>Estables = menor spread promedio hoy</i>")
+        lines.append("\n💡 <i>Análisis descriptivo de persistencia de spread intradía.</i>")
 
         meta = {
-            "type": "merchant_estables",
+            "type": "market_participant_stable",
             "pair": pair,
             "count": len(rows),
             "best_spread": abs(((rows[0][4] or 0) - (rows[0][5] or 0)) / (rows[0][5] or 1) * 100) if rows else 0
@@ -646,38 +647,38 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
         vol_emoji = "🐟"  # Pez
 
     lines = [
-        f"👤 <b>PERFIL: @{stats['merchant']}</b> ({pair})",
-        f"• {vol_emoji} Volumen 24h: <b>{vol_24h_str} USD</b>",
-        f"• 📅 Volumen 7d: <b>{vol_7d_str} USD</b> ({stats['dias_activos']} días activos)",
-        f"• 📊 Spread promedio: <b>{stats['spread_pct']:.2f}%</b>",
-        f"• 🔄 Operaciones 24h: <b>{stats['ops_24h']}</b>",
-        f"• ⏰ Horario pico: <b>{stats['hora_pico']}</b>",
-        f"• 🛡️ Confiabilidad: <b>{stats['confiabilidad']}</b>",
+        f"👤 <b>PERFIL ANALÍTICO: @{stats['merchant']}</b>",
+        f"• {vol_emoji} Volumen observado (24h): <b>{vol_24h_str} USD</b>",
+        f"• 📅 Actividad persistente (7d): <b>{vol_7d_str} USD</b> ({stats['dias_activos']} d)",
+        f"• 📊 Spread promedio registrado: <b>{stats['spread_pct']:.2f}%</b>",
+        f"• 🔄 Eventos detectados (24h): <b>{stats['ops_24h']}</b>",
+        f"• ⏰ Franja de mayor actividad: <b>{stats['hora_pico']}</b>",
+        f"• 🛡️ Índice de Consistencia: <b>{stats['confiabilidad']}</b>",
         ""
     ]
 
     # Mostrar precios si están disponibles
     if stats['precio_compra'] and stats['precio_compra'] > 0:
         lines.append(
-            f"• 💰 Precio compra típico: <b>{format_num(stats['precio_compra'], 2)}</b>")
+            f"• 💰 Precio compra observado: <b>{format_num(stats['precio_compra'], 2)}</b>")
     if stats['precio_venta'] and stats['precio_venta'] > 0:
         lines.append(
-            f"• 💸 Precio venta típico: <b>{format_num(stats['precio_venta'], 2)}</b>")
+            f"• 💸 Precio venta observado: <b>{format_num(stats['precio_venta'], 2)}</b>")
 
-    # Añadir interpretación
+    # Añadir interpretación descriptiva
     lines.append("")
     if stats['confiabilidad'] == "🟢 ALTA":
         lines.append(
-            "✅ <b>Merchant confiable</b> - Ideal para operaciones recurrentes")
+            "✅ <b>Participante Estable</b> - Patrones de liquidez consistentes.")
     elif stats['confiabilidad'] == "🟡 MEDIA":
         lines.append(
-            "⚠️ <b>Merchant moderado</b> - Verificar disponibilidad actual")
+            "⚠️ <b>Participante Variable</b> - Actividad intermitente detectada.")
     else:
         lines.append(
-            "🔍 <b>Merchant nuevo o esporádico</b> - Operar con cautela")
+            "🔍 <b>Participante de baja frecuencia</b> - Datos limitados para el análisis.")
 
     meta = {
-        "type": "merchant_profile_stats",
+        "type": "market_participant_profile",
         "merchant": stats['merchant'],
         "vol_24h": stats['vol_24h'],
         "spread_pct": stats['spread_pct'],

@@ -82,19 +82,19 @@ def _format_spread_result(title: str, spreads: List[float], vols: List[float],
         ""
     ]
 
-    # Añadir interpretación
+    # Añadir interpretación descriptiva
     if avg_spread > 2.0:
         lines.append(
-            "✅ <b>Spread AMPLIO</b> - Excelente oportunidad de arbitraje")
+            "✅ <b>Spread AMPLIO</b> - Desviación significativa detectada")
     elif avg_spread > 1.0:
         lines.append(
-            "⚖️ <b>Spread MODERADO</b> - Evaluar liquidez antes de operar")
+            "⚖️ <b>Spread MODERADO</b> - Rango de precios balanceado")
     elif avg_spread > 0.5:
         lines.append(
-            "⚠️ <b>Spread ESTRECHO</b> - Mercado competitivo / Baja rentabilidad")
+            "⚠️ <b>Spread ESTRECHO</b> - Fuerte convergencia de precios")
     else:
         lines.append(
-            "🔴 <b>Fuga de Capital</b> - Inversión de precios detectada")
+            "🔴 <b>Spread INVERTIDO</b> - Cruce de puntas detectado")
 
     if avg_vol > 15000:
         lines.append("💰 <b>Liquidez ALTA</b> - Ejecución inmediata probable")
@@ -529,16 +529,16 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
         estimated_hourly_volume = avg_vol_per_snapshot * \
             (60 / 2)  # 2 min entre snapshots
 
-        # PASO 4: Determinar nivel de rotación
+        # PASO 4: Determinar nivel de rotación observada
         if estimated_hourly_volume < 1000:
             rotation = "🔴 BAJA"
-            recommendation = "No recomendado para arbitraje. Volumen insuficiente."
+            recommendation = "Bajo flujo de capital detectado en este umbral."
         elif estimated_hourly_volume < 3000:
             rotation = "🟡 MEDIA"
-            recommendation = "Aceptable para operaciones moderadas. Monitorear liquidez."
+            recommendation = "Actividad comercial moderada en el bloque analizado."
         else:
             rotation = "🟢 ALTA"
-            recommendation = "✅ Ideal para arbitraje. Buen volumen y rotación."
+            recommendation = "Fuerte rotación de anuncios observada."
 
         # PASO 5: Construir mensaje
             lines = [

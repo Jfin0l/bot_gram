@@ -65,29 +65,29 @@ def _interpret_volatility(coef_var: float) -> dict:
         return {
             'level': 'BAJA',
             'emoji': '🟢',
-            'desc': 'Precios muy estables, spreads predecibles',
-            'advice': 'Ideal para estrategias conservadoras. Puedes usar spreads más ajustados.'
+            'desc': 'Precios muy estables, baja desviación típica observada.',
+            'status': 'Consolidación de precio'
         }
     elif coef_var < 2.0:
         return {
             'level': 'MODERADA',
             'emoji': '🟡',
-            'desc': 'Movimientos normales del mercado',
-            'advice': 'Buen momento para operar con spreads entre 0.8% y 1.2%'
+            'desc': 'Movimientos normales dentro del rango estándar.',
+            'status': 'Mercado en equilibrio'
         }
     elif coef_var < 3.0:
         return {
             'level': 'ALTA',
             'emoji': '🟠',
-            'desc': 'Precios fluctuando significativamente',
-            'advice': 'Oportunidades de arbitraje, pero usar órdenes límite y monitorear'
+            'desc': 'Precios fluctuando con amplitud superior al promedio.',
+            'status': 'Alta dispersión de datos'
         }
     else:
         return {
             'level': 'EXTREMA',
             'emoji': '🔴',
-            'desc': 'Mercado errático, posible noticia o evento',
-            'advice': '⚠️ CAUTELA EXTREMA. Spreads >2% posibles pero alto riesgo'
+            'desc': 'Mercado con alta desviación y dispersión.',
+            'status': 'Incertidumbre estadística'
         }
 
 
@@ -148,16 +148,16 @@ def handle_volatility(args: List[str], pair: str = 'USDT-COP') -> str:
             lines.append(
                 f"{level_info['emoji']} {h['hour']} {bar_str} {h['volatility']:.1f} ({level_info['level'].lower()})")
 
-    # Recomendación
+    # Descripción técnica
     lines.extend([
         "",
-        f"💡 <b>Recomendación:</b>",
-        f"<i>{interp['advice']}</i>",
+        f"📊 <b>Estado del Mercado:</b>",
+        f"<i>{interp['status']}</i>",
         "",
-        f"📚 <b>¿Qué es volatilidad?</b>",
-        f"Mide cuánto fluctúa el precio. {interp['desc']}",
+        f"📚 <b>Definición:</b>",
+        f"Mide la dispersión estadística de los precios. {interp['desc']}",
         "",
-        f"🔍 <i>Usa <code>/spread &gt;{1.0 if coef_var < 2 else 1.5}</code> para ver oportunidades</i>"
+        f"🔍 <i>Consulte <code>/help</code> para más métricas.</i>"
     ])
 
     meta = {

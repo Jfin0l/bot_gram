@@ -25,11 +25,11 @@ def handle_volume(args: List[str], pair: str = 'USDT-COP') -> str:
 
     ratio = vol_buy / vol_sell if vol_sell > 0 else 0
     if ratio > 1.5:
-        trend = " acumulación (Presión de Compra 📈)"
+        trend = " sesgo hacia el lado de COMPRA 📈"
     elif ratio < 0.6:
-        trend = " liquidación (Presión de Venta 📉)"
+        trend = " sesgo hacia el lado de VENTA 📉"
     else:
-        trend = " equilibrio de mercado ⚖️"
+        trend = " balance estadístico ⚖️"
     # Dominancia por Merchant (Market Share)
     merchant_vols = {}
     total_market_vol = vol_buy + vol_sell
@@ -49,7 +49,7 @@ def handle_volume(args: List[str], pair: str = 'USDT-COP') -> str:
         f"• Total: <b>{format_vol(total_market_vol)} USDT</b>",
         "",
         f"🔄 <b>Ratio B/S: {ratio:.2f}</b>",
-        f"Sentimiento: Mercado en{trend}",
+        f"Análisis: {trend}",
         "",
         "👑 <b>Dominancia de Mercado (Top 5):</b>"
     ]

@@ -66,16 +66,34 @@ logging.getLogger("telegram").setLevel(logging.DEBUG)
 async def cmd_start(update, context):
     """Comando /start — información del bot multimoneda y multi-exchange."""
     texto = (
-        "👋 <b>Bienvenidos a FASTMONEY Systems v2.1</b>\n\n"
-        "Este bot es un terminal de inteligencia P2P avanzada. "
-        "Capturamos 100+ anuncios por minuto para ofrecer analítica institucional.\n\n"
-        "🚀 <b>Capacidades Clave:</b>\n"
+        "👋 <b>Bienvenidos a FASTMONEY Terminal v2.2</b>\n\n"
+        "Terminal de análisis estadístico avanzado para mercados P2P. "
+        "Procesamos datos públicos en tiempo real para identificar patrones de liquidez y comportamiento.\n\n"
+        "🚀 <b>Capacidades Analíticas:</b>\n"
         "• 🏦 <b>Multi-Exchange:</b> Binance, Bybit y OKX.\n"
-        "• 🤖 <b>Merchant Intel:</b> Detección de bots y Automation Score.\n"
-        "• 🧱 <b>Depth & Walls:</b> Localización de muros de liquidez.\n"
-        "• 📊 <b>Spread Heatmaps:</b> Mapas de calor por día y semana.\n\n"
-        "⚙️ Usa <code>/config</code> para configurar tu mercado (COP, VES).\n"
-        "📖 Usa <code>/help</code> para explorar todos los comandos."
+        "• 📊 <b>Market Participant Analytics:</b> Modelos de probabilidad de automatización.\n"
+        "• 🧱 <b>Depth & Walls:</b> Localización de muros de liquidez (soportes/resistencias).\n"
+        "• 📈 <b>Spread Heatmaps:</b> Análisis de persistencia intradía y semanal.\n\n"
+        "⚙️ Usa <code>/config</code> para establecer tu mercado base.\n"
+        "📖 Usa <code>/help</code> para explorar las herramientas analíticas.\n\n"
+        "⚠️ <i>FastMoney Terminal proporciona analíticas estadísticas de mercados P2P basadas en datos públicos. No constituye asesoría financiera.</i>"
+    )
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=texto,
+        parse_mode=ParseMode.HTML
+    )
+
+
+async def cmd_disclaimer(update, context):
+    """Comando /disclaimer — Descargo de responsabilidad legal."""
+    texto = (
+        "⚖️ <b>DESCARGO DE RESPONSABILIDAD (DISCLAIMER)</b>\n\n"
+        "1. <b>Naturaleza de la Información:</b> FastMoney Terminal es una herramienta de análisis estadístico descriptivo. Toda la información mostrada proviene de datos públicos de exchanges de terceros.\n\n"
+        "2. <b>No Asesoría:</b> Ninguna métrica, ranking o análisis proporcionado por este bot constituye asesoría financiera, sugerencia de inversión, o señales de compra/venta.\n\n"
+        "3. <b>Riesgos:</b> El mercado P2P y las criptomonedas son altamente volátiles. El usuario es el único responsable de sus decisiones operativas y de la gestión de su capital.\n\n"
+        "4. <b>Sin Afiliación:</b> Este software no tiene ninguna afiliación oficial con Binance, Bybit, OKX ni ninguna entidad bancaria mencionada en los reportes.\n\n"
+        "5. <b>Probabilidad vs Certeza:</b> Los modelos de automatización e inteligencia de mercado son probabilísticos y se basan en patrones observados; no garantizan la identidad o intención de los participantes del mercado."
     )
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -87,41 +105,34 @@ async def cmd_start(update, context):
 async def cmd_help(update, context):
     """Comando /help — Documentación detallada."""
     texto = (
-        "📚 <b>CENTRO DE AYUDA - FASTMONEY BOT</b>\n\n"
-        "🛠 <b>COMANDOS DE MERCADO</b>\n"
-        "• <code>/TASA</code>: Muestra tasas oficiales (Zelle, VES, COP, Efectivo).\n"
-        "• <code>/COP</code> / <code>/VES</code>: Resumen rápido del par fiat.\n"
-        "• <code>/ARBITRAJE</code>: Análisis de rentabilidad entre fronteras.\n"
-        "• <code>/volatilidad</code>: Análisis de fluctuación y riesgo.\n"
-        "• <code>/volume</code>: Análisis de liquidez, rotación y dominancia de merchants.\n"
-        "• <code>/depth</code>: Profundidad de mercado y slippage global.\n"
-        "• <code>/depth muro</code>: Detecta muros de liquidez (soportes/resistencias).\n"
-        "• <code>/depth bancolombia</code>: Profundidad filtrada por banco.\n\n"
-        "📉 <b>COMANDOS DE SPREAD</b>\n"
-        "• <code>/spread</code>: Media del Top 5 actual.\n"
+        "📚 <b>CENTRO DE AYUDA - FASTMONEY TERMINAL</b>\n\n"
+        "🛠 <b>HERRAMIENTAS DE MERCADO</b>\n"
+        "• <code>/TASA</code>: Tasas oficiales basadas en Mediana Profunda.\n"
+        "• <code>/COP</code> / <code>/VES</code>: Resumen rápido por moneda.\n"
+        "• <code>/ARBITRAJE</code>: Análisis comparativo de corredores.\n"
+        "• <code>/volatilidad</code>: Análisis de fluctuación y riesgo estadístico.\n"
+        "• <code>/volume</code>: Dominancia de participantes y rotación de liquidez.\n"
+        "• <code>/depth</code>: Análisis de slippage global por montos configurados.\n"
+        "• <code>/depth muro</code>: Localización de muros de liquidez.\n\n"
+        "📉 <b>ANÁLISIS DE SPREAD</b>\n"
+        "• <code>/spread</code>: Promedio del Top actual.\n"
         "• <code>/spread dia</code>: Mapa de calor de las últimas 24h.\n"
-        "• <code>/spread semana</code>: Mapa de calor de los últimos 7 días.\n"
-        "• <code>/spread banesco</code>: Spread filtrado por método de pago.\n"
-        "• <code>/spread N-M</code>: Media en un rango de posiciones.\n"
-        "• <code>/spread &gt;1.2</code>: <b>Análisis de Viabilidad</b> histórico.\n\n"
-        "👤 <b>INTELECTO DE MERCHANT</b>\n"
-        "• <code>/merchant @user</code>: Perfil con <b>Automation Score</b> e ID único.\n"
-        "• <code>/merchant bots</code>: Ranking de posibles algoritmos detectados.\n"
-        "• <code>/merchant grandes</code>: Comerciantes ballena (alto volumen).\n"
-        "• <code>/merchant estables</code>: Ranking por spread constante.\n\n"
+        "• <code>/spread semana</code>: Análisis histórico de 7 días.\n"
+        "• <code>/spread [banco]</code>: Filtrado por método de pago.\n\n"
+        "👤 <b>PARTICIPANT ANALYTICS</b>\n"
+        "• <code>/merchant @user</code>: Perfil con Modelo de Probabilidad de Automatización.\n"
+        "• <code>/merchant auto</code>: Ranking por probabilidad de automatización.\n"
+        "• <code>/merchant liquid</code>: Participantes con mayor provisión de liquidez.\n"
+        "• <code>/merchant stable</code>: Análisis de persistencia de spread.\n\n"
+        "⚖️ <b>LEGAL</b>\n"
+        "• <code>/disclaimer</code>: Descargo de responsabilidad legal.\n\n"
         "⚙️ <b>CONFIGURACIÓN</b>\n"
-        "• <code>/config</code>: Selector interactivo de Mercado y Moneda.\n\n"
-        "💎 <b>PREMIUM & APOYO</b>\n"
-        "• <code>/planes</code>: Ver beneficios Pro y Roadmap.\n"
-        "• <code>/donar</code>: Apoyar el proyecto (TTPay).\n\n"
+        "• <code>/config</code>: Selector de Mercado y Moneda.\n\n"
         "⏰ <b>AUTOMATIZACIÓN (PREMIUM)</b>\n"
-        "• <code>/auto [cmd] [min]</code>: Programa alerta periódica.\n"
-        "• <code>/my_autos</code>: Gestiona tus alertas activas.\n"
-        "• <code>/stop_auto [ID]</code>: Detiene una alerta.\n\n"
+        "• <code>/auto [cmd] [min]</code>: Agenda reportes periódicos.\n"
+        "• <code>/my_autos</code>: Gestión de alertas activas.\n\n"
         "🔬 <b>METODOLOGÍA</b>\n"
-        "Las tasas oficiales se calculan usando la <b>Mediana Profunda</b>. Esto nos aleja de la volatilidad y asegura que los precios sean ejecutables con liquidez masiva.\n\n"
-        "🤖 <b>IA READY</b>\n"
-        "Todos los mensajes contienen metadatos estructurados visibles para agentes de IA para automatización de arbitraje."
+        "Los análisis se basan en la <b>Mediana Profunda</b> para mitigar el impacto de anomalías en el mercado."
     )
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -767,6 +778,7 @@ def main():
     # Registrar handlers
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_help))
+    app.add_handler(CommandHandler("disclaimer", cmd_disclaimer))
     app.add_handler(CommandHandler("TASA", cmd_tasa))
     app.add_handler(CommandHandler("COP", cmd_cop))
     app.add_handler(CommandHandler("VES", cmd_ves))
@@ -824,7 +836,7 @@ async def _wrap_analytics(update, context, func):
         if args:
             first = args[0].upper()
             # Heurística: evitar tratar subcomandos como 'DIA' como códigos de moneda fiat
-            reserved = ('DIA', 'TOP', 'BUY', 'SELL', 'BOTS')
+            reserved = ('DIA', 'TOP', 'BUY', 'SELL', 'BOTS', 'AUTO', 'LIQUID', 'STABLE')
             if ('/' in first or '-' in first) and any(c.isalpha() for c in first):
                 pair = first
                 args = args[1:]

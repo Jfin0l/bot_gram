@@ -90,7 +90,7 @@ def _quick_calculate_score(cur, m_id, w_f, w_p, w_v):
     )
     history = cur.fetchall()
     if not history:
-        return {'score': 0, 'classification': 'HUMANO'}
+        return {'score': 0, 'classification': 'BAJA'}
     
     changes = 0
     top3_hits = 0
@@ -108,9 +108,9 @@ def _quick_calculate_score(cur, m_id, w_f, w_p, w_v):
     
     final = (w_f * f_score) + (w_p * p_score) + (w_v * v_score)
     
-    cl = "HUMANO"
-    if final > 75: cl = "BOT/ALGORITMO"
-    elif final > 45: cl = "ACTIVO"
+    cl = "BAJA"
+    if final > 75: cl = "ALTA"
+    elif final > 45: cl = "MEDIA"
     
     return {'score': round(final, 2), 'classification': cl}
 
@@ -167,11 +167,11 @@ def calculate_automation_score(merchant_id: str) -> Dict[str, Any]:
         
         # Clasificación
         if final_score > 70:
-            status = "BOT/ALGORITMO"
+            status = "ALTA"
         elif final_score > 40:
-            status = "ACTIVO"
+            status = "MEDIA"
         else:
-            status = "HUMANO"
+            status = "BAJA"
             
         return {
             'score': round(final_score, 2),
