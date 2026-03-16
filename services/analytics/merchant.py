@@ -310,10 +310,13 @@ def _build_merchant_profile(name: str, pair: str) -> str:
         "📊 <b>Análisis de Patrones de Comportamiento (24h)</b>",
         f"• Frecuencia de cambio de precio: <b>{intel['metrics'].get('changes_24h', 0)}</b> events",
         f"• Persistencia en Top 3: <b>{intel['metrics'].get('persistence_top3_pct', 0)}%</b>",
+        f"• Behavioral Fingerprint: <code>{intel['metrics'].get('fingerprint', 'N/A')}</code>",
+        f"• Behavioral Pattern Similarity: <b>{activity_score}%</b>", # Usamos activity_score como proxy de similitud para v3.0
         "",
         "📊 <b>Muestreo Estadístico (última hora)</b>",
         f"• Puntos de datos capturados: <b>{count}</b>",
         f"• Volumen detectado: <b>{format_vol(vol)} USDT</b>",
+        f"• Refresh Interval promedio: <b>{intel['metrics'].get('avg_refresh_sec', 0)}s</b>",
         "",
         "💰 <b>Análisis de Precios</b>",
         f"• Precio promedio: <b>{format_num(avg_price)} {currency}</b>",

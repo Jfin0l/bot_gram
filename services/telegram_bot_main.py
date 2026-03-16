@@ -34,6 +34,7 @@ from services.analytics.merchant import handle_merchant
 from services.analytics.volatility import handle_volatility
 from services.analytics.volume import handle_volume
 from services.analytics.depth import handle_depth
+from services.analytics.microstructure import handle_market
 from services.analytics.usage import generate_cso_report
 from core.app_config import CONFIG
 from core.user_db import init_user_db, get_user_currency, set_user_currency
@@ -113,7 +114,8 @@ async def cmd_help(update, context):
         "• <code>/volatilidad</code>: Análisis de fluctuación y riesgo estadístico.\n"
         "• <code>/volume</code>: Dominancia de participantes y rotación de liquidez.\n"
         "• <code>/depth</code>: Análisis de slippage global por montos configurados.\n"
-        "• <code>/depth muro</code>: Localización de muros de liquidez.\n\n"
+        "• <code>/depth muro</code>: Localización de muros de liquidez.\n"
+        "• <code>/market</code>: Market Pressure Index (Microestructura).\n\n"
         "📉 <b>ANÁLISIS DE SPREAD</b>\n"
         "• <code>/spread</code>: Promedio del Top actual.\n"
         "• <code>/spread dia</code>: Mapa de calor de las últimas 24h.\n"
@@ -788,6 +790,7 @@ def main():
     app.add_handler(CommandHandler("volatilidad", cmd_volatilidad))
     app.add_handler(CommandHandler("volume", cmd_volume))
     app.add_handler(CommandHandler("depth", cmd_depth))
+    app.add_handler(CommandHandler("market", cmd_market))
     app.add_handler(CommandHandler("auto", cmd_auto))
     app.add_handler(CommandHandler("my_autos", cmd_my_autos))
     app.add_handler(CommandHandler("stop_auto", cmd_stop_auto))
@@ -836,7 +839,7 @@ async def _wrap_analytics(update, context, func):
         if args:
             first = args[0].upper()
             # Heurística: evitar tratar subcomandos como 'DIA' como códigos de moneda fiat
-            reserved = ('DIA', 'TOP', 'BUY', 'SELL', 'BOTS', 'AUTO', 'LIQUID', 'STABLE')
+            reserved = ('DIA', 'TOP', 'BUY', 'SELL', 'BOTS', 'AUTO', 'LIQUID', 'STABLE', 'MARKET')
             if ('/' in first or '-' in first) and any(c.isalpha() for c in first):
                 pair = first
                 args = args[1:]
@@ -878,6 +881,11 @@ async def cmd_volume(update, context):
 @rate_limited("/depth")
 async def cmd_depth(update, context):
     await _wrap_analytics(update, context, handle_depth)
+
+
+@rate_limited("/market")
+async def cmd_market(update, context):
+    await _wrap_analytics(update, context, handle_market)
 
 
 if __name__ == "__main__":

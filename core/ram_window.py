@@ -25,6 +25,8 @@ try:
 except Exception:
     detect_merchant_intel = None
 
+from core.detectors.persistence import process_ad_persistence
+
 
 @dataclass
 class Ad:
@@ -36,6 +38,7 @@ class Ad:
     max_limit: float
     payment_method: str
     merchant_id: str = "N/A"
+    ad_id: str = "N/A"
 
 
 @dataclass
@@ -114,7 +117,8 @@ class RamWindow:
                     min_limit=float(a.get('min_limit', a.get('min') or 0) or 0),
                     max_limit=float(a.get('max_limit', a.get('max') or 0) or 0),
                     payment_method=str(a.get('payment_method') or a.get('payMethods') or ''),
-                    merchant_id=str(a.get('merchant_id', 'N/A'))
+                    merchant_id=str(a.get('merchant_id', 'N/A')),
+                    ad_id=str(a.get('ad_id', 'N/A'))
                 )
                 ad_objs.append(ad)
             except Exception:
@@ -162,9 +166,50 @@ class RamWindow:
                     detect_merchant_intel(self, pair, snap)
                 except Exception:
                     traceback.print_exc()
+            
+            # v3.0 Event-Driven Persistence
+            process_ad_persistence(pair, snap)
+            
+            # v3.0 Liquidity Wall Observer (Anomalies)
+            self._observe_liquidity_walls(pair, snap)
         except Exception:
             # defensive: do not let detector failures bubble up
             traceback.print_exc()
+
+    def _observe_liquidity_walls(self, pair: str, snap: Snapshot):
+        """
+        Observador de muros de liquidez (v3.0). Detecta anuncios nuevos >3 desviaciones estándar.
+        """
+        try:
+            from statistics import mean, stdev
+            for side in ['buy', 'sell']:
+                side_ads = [a.quantity for a in snap.ads if a.side == side]
+                if len(side_ads) < 5: continue
+                
+                m = mean(side_ads)
+                s = stdev(side_ads) if len(side_ads) > 1 else 0
+                
+                for ad in snap.ads:
+                    if ad.side == side and ad.quantity > (m + 3 * s) and ad.quantity > 50000:
+                        from core import db
+                        # Log interno como evento de severidad media (2)
+                        db.save_event_dedup(
+                            event_type="ANOMALOUS_LIQUIDITY_WALL",
+                            pair=pair,
+                            timestamp=snap.timestamp.isoformat(),
+                            details={
+                                "merchant": ad.merchant,
+                                "volume": ad.quantity,
+                                "avg_volume": m,
+                                "std_dev": s,
+                                "price": ad.price
+                            },
+                            severity=2,
+                            dedup_seconds=1800 # 30 min deduplicación
+                        )
+                        logger.info(f"Anomaly detected: Wall of {ad.quantity} by {ad.merchant} in {pair}")
+        except Exception:
+            pass
 
     def _evict_old_locked(self):
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=self.window_seconds)

@@ -10,6 +10,7 @@ def _ensure_db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS raw_responses (
@@ -193,6 +194,36 @@ def _ensure_db():
             UNIQUE(merchant, pair, side, date, hour)
         )
     """)
+
+    # v3.0 Intelligence Layer: Ad Lifecycle Table
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS ad_lifecycle (
+            ad_id TEXT PRIMARY KEY,
+            merchant_id TEXT,
+            pair TEXT,
+            side TEXT,
+            first_seen TEXT,
+            last_seen TEXT,
+            price_changes INTEGER DEFAULT 0,
+            initial_price REAL,
+            last_price REAL
+        )
+    """)
+
+    # v3.0 Intelligence Layer: Ad Behavior History
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS ad_behavior_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ad_id TEXT,
+            price REAL,
+            volume REAL,
+            position INTEGER,
+            timestamp TEXT,
+            FOREIGN KEY(ad_id) REFERENCES ad_lifecycle(ad_id)
+        )
+    """)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_ad_bh_id ON ad_behavior_history(ad_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_ad_bh_ts ON ad_behavior_history(timestamp)")
 
     conn.commit()
     conn.close()
@@ -649,3 +680,65 @@ def get_user_donations(user_id: str):
     rows = cur.fetchall()
     conn.close()
     return rows
+def update_ad_lifecycle(ad_id: str, merchant_id: str, pair: str, side: str, price: float):
+    """Actualiza o crea una entrada en el ciclo de vida del anuncio."""
+    _ensure_db()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    ts = datetime.now(timezone.utc).isoformat()
+    
+    # Intentar obtener estado actual
+    cur.execute("SELECT last_price, price_changes FROM ad_lifecycle WHERE ad_id = ?", (ad_id,))
+    row = cur.fetchone()
+    
+    if not row:
+        # Nuevo anuncio
+        cur.execute(
+            """INSERT INTO ad_lifecycle 
+               (ad_id, merchant_id, pair, side, first_seen, last_seen, price_changes, initial_price, last_price) 
+               VALUES (?,?,?,?,?,?,0,?,?)""",
+            (ad_id, merchant_id, pair, side, ts, ts, price, price)
+        )
+    else:
+        last_price = row[0]
+        price_changes = row[1]
+        
+        # Si el precio cambió, incrementar contador
+        if abs(price - last_price) > 0.0001:
+            price_changes += 1
+            
+        cur.execute(
+            "UPDATE ad_lifecycle SET last_seen = ?, price_changes = ?, last_price = ? WHERE ad_id = ?",
+            (ts, price_changes, price, ad_id)
+        )
+    
+    conn.commit()
+    conn.close()
+
+
+def save_ad_behavior(ad_id: str, price: float, volume: float, position: int):
+    """Registra el estado actual de un anuncio en el historial de comportamiento."""
+    _ensure_db()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    ts = datetime.now(timezone.utc).isoformat()
+    cur.execute(
+        "INSERT INTO ad_behavior_history (ad_id, price, volume, position, timestamp) VALUES (?,?,?,?,?)",
+        (ad_id, price, volume, position, ts)
+    )
+    conn.commit()
+    conn.close()
+
+
+def cleanup_ad_history(days: int = 7):
+    """Elimina historial detallado de anuncios para ahorrar espacio (retención corta)."""
+    _ensure_db()
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    cur.execute("DELETE FROM ad_behavior_history WHERE timestamp < ?", (cutoff,))
+    # Lifecycle se mantiene más tiempo para analytics, pero limpiamos ads inactivos > 30 días
+    cutoff_lifecycle = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    cur.execute("DELETE FROM ad_lifecycle WHERE last_seen < ?", (cutoff_lifecycle,))
+    conn.commit()
+    conn.close()

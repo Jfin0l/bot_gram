@@ -173,13 +173,45 @@ def calculate_automation_score(merchant_id: str) -> Dict[str, Any]:
         else:
             status = "BAJA"
             
+        # 4. Behavioral Fingerprinting (v3.0)
+        # Análisis de micro-comportamiento temporal y volumétrico
+        cur.execute(
+            "SELECT volume, timestamp FROM merchant_history WHERE merchant_id = ? AND timestamp > ? ORDER BY timestamp ASC",
+            (merchant_id, day_ago)
+        )
+        vol_rows = cur.fetchall()
+        
+        intervals = []
+        if len(vol_rows) > 1:
+            for i in range(1, len(vol_rows)):
+                try:
+                    t1 = datetime.fromisoformat(vol_rows[i-1]['timestamp'])
+                    t2 = datetime.fromisoformat(vol_rows[i]['timestamp'])
+                    diff = (t2 - t1).total_seconds()
+                    if diff < 1800: # Ignorar gaps largos de desconexión
+                        intervals.append(diff)
+                except Exception: continue
+        
+        avg_refresh = round(mean(intervals), 1) if intervals else 0
+        volumes = [r['volume'] for r in vol_rows]
+        vol_std = round(pstdev(volumes), 2) if len(volumes) > 1 else 0
+        
+        # Generar un hash determinista simplificado basado en el patrón
+        # Formato: REFRESH_AVG | VOL_STD | CHANGES
+        import hashlib
+        pattern_raw = f"{avg_refresh}|{vol_std}|{changes}"
+        fingerprint = hashlib.md5(pattern_raw.encode()).hexdigest()[:8].upper()
+
         return {
             'score': round(final_score, 2),
             'classification': status,
             'metrics': {
                 'changes_24h': changes,
                 'persistence_top3_pct': round(p_score, 2),
-                'active_snaps_24h': total_snaps
+                'active_snaps_24h': total_snaps,
+                'avg_refresh_sec': avg_refresh,
+                'vol_dispersion': vol_std,
+                'fingerprint': fingerprint
             }
         }
         

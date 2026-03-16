@@ -64,11 +64,13 @@ def get_ads(fiat="COP", min_rows: int = 100, max_pages: int = 10):
                 ad = adv["adv"]
                 advertiser = adv.get("advertiser", {})
                 ads.append({
+                    "ad_id": str(ad.get("advNo", "N/A")),
                     "price": round(float(ad["price"]), 2),
                     "min": float(ad["minSingleTransAmount"]),
                     "max": float(ad["dynamicMaxSingleTransAmount"]),
                     "quantity": float(ad.get("tradableQuantity") or ad.get("surplusAmount") or 0),
                     "nick": advertiser.get("nickName", "N/A"),
+                    "merchant_id": str(advertiser.get("userNo", "N/A")),
                     "orders": advertiser.get("monthOrderCount", 0),
                     "rate": advertiser.get("monthFinishRate", "0%")
                 })
