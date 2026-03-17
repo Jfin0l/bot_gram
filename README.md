@@ -1,21 +1,16 @@
-# FastMoney Bot P2P — Terminal de Inteligencia P2P v2.2
+# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.0
 
-Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada para traders profesionales y agentes de IA, con soporte multi-exchange y métricas de profundidad de mercado. Especializada en **USDT-COP**, **USDT-VES**, **USDT-ARS** y **USDT-BRL**.
+Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada para traders profesionales y agentes de IA, con soporte multi-exchange y métricas de microestructura. Especializada en **USDT-COP**, **USDT-VES**, **USDT-ARS** y **USDT-BRL**.
 
-## ✨ Características Principales (v2.2)
+## ✨ Características Principales (v3.0 - The Intelligence Era)
 
-- **Arquitectura Multi-Exchange (Factory Pattern):** Soporte nativo para Binance con infraestructura lista para Bybit y OKX.
-- **Captura Ultra-Rápida:** Ingesta de 100+ anuncios por lado (200+ por par) cada 60 segundos, optimizada para baja latencia.
-- **Market Participant Analytics (v2.2):** Seguimiento persistente por ID único (`userNo`). Cálculo de **Automation Likelihood (0-100%)** basado en frecuencia de cambios, persistencia en Top y velocidad de relist.
-- **Muros de Liquidez (v2.1):** Identificación automática de soportes y resistencias (walls) en el Top 50 de anuncios.
-- **Mapas de Calor (Heatmaps):** Visualización histórica de spreads en bloques de 1 hora convertidos a **zona horaria local**.
-- **Análisis de Profundidad (Depth):** Simulación de slippage para órdenes desde $1k hasta $50k filtrado por banco.
-- **Monitor de Volumen & Dominancia:** Seguimiento de rotación de capital y **Market Share** por comerciante.
-- **Sistema de Automatización (v2.2):** Programación de alertas recurrentes (`/auto`) con persistencia en DB y gestión de niveles de suscripción (SaaS Ready).
-- **Donaciones & Premium (v2.3):** Integración con **TTPay (AES-256-ECB/GCM)** para pagos seguros en USDT (TRC20, BEP20, Polygon).
-- **Servidor Web Paralelo:** Servidor asistido por **FastAPI** para la gestión de Webhooks en tiempo real y futura API de datos.
-- **Persistent Analytics:** Nuevo motor de recolección horaria de spreads para reportes `/spread dia/semana` 100% persistentes.
-- **Pipeline Híbrido:** Datos en tiempo real desde **RAM Window** (últimas 6h) y persistencia histórica en **SQLite**.
+- **Market Pressure Index (MPI):** Nuevo motor de microestructura que calcula la agresividad de la competencia (0-100) basándose en compresión de spread, intensidad de refresco de precios y desequilibrio de liquidez.
+- **Behavioral Fingerprinting:** Identificación de participantes mediante huellas digitales técnicas (Hash). Análisis de **Refresh Interval** promedio y patrones de dispersión de volumen.
+- **Ad Lifecycle Tracking:** Seguimiento individual del ciclo de vida de cada anuncio (Ad ID), registrando cambios de precio y persistencia temporal para detectar estrategias algorítmicas.
+- **Event-Driven Observer:** Sistema de monitoreo en tiempo real que detecta "Liquidity Walls" anómalos (>3 desviaciones estándar) y emite alertas internas de microestructura.
+- **Market Participant Analytics:** Seguimiento por ID único (`userNo`). Cálculo de **Automation Likelihood** con niveles de probabilidad (ALTA, MEDIA, BAJA).
+- **Arquitectura Multi-Exchange:** Soporte nativo para Binance con infraestructura escalable para Bybit y OKX bajo el patrón Factory.
+- **Pipeline de Alta Concurrencia:** Uso de **SQLite WAL Mode** y procesamiento en segundo plano para persistencia de anuncios individuales sin afectar la latencia de la RAM Window.
 
 ## 🤖 Comandos Disponibles
 
@@ -38,13 +33,14 @@ Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada par
 - `/depth <banco>` — **NUEVO.** Profundidad y slippage filtrado por banco específico.
 
 ### 👤 ANÁLISIS DE PARTICIPANTES (`/merchant`)
-- `/merchant @usuario` — Perfil analítico con **Automation Likelihood Model**, ID único de exchange y análisis de patrones.
-- `/merchant auto` — Ranking de probabilidad de automatización basado en comportamiento.
+- `/merchant @usuario` — Perfil forense con **Behavioral Fingerprint**, Similarity Pattern y análisis de refresco de precios.
+- `/merchant auto` — Ranking de probabilidad de automatización (Automation Likelihood Model).
 - `/merchant liquid` — Identifica proveedores de liquidez predominantes (Market Makers).
 - `/merchant stable` — Rankings por persistencia de spread intradía.
 
-### 📈 Volatilidad y Otros
-- `/volatilidad` — Historial de cambios de precio (6h) con interpretación de riesgo.
+### 📈 Microestructura y Volatilidad
+- `/market` — **NUEVO.** Market Pressure Index (MPI). Mide la agresividad competitiva y el estado térmico del mercado.
+- `/volatilidad` — Historial de cambios de precio (6h) con interpretación de varianza estadística.
 
 ### ⏰ Automatización & Alertas (Premium v2.2)
 - `/auto [comando] [opciones] [minutos]` — Programa alertas automáticas periódicas.
@@ -102,11 +98,12 @@ graph TD
 - `services/users/` - Gestión de límites, slots y comportamiento de usuario.
 - `adapters/` - Componentes legados de red (en migración a `exchanges/`).
 
-## 🛠️ Notas Metodológicas
-- **Lógica de Spread:** Calculado como `((Compra - Venta) / Venta) * 100` (Spread de Mercado / Market Gap).
-- **Paginación:** El bot realiza capturas de 100 anuncios por lado (5 páginas de 20 anuncios) para garantizar una muestra estadística válida.
-- **Slots Dinámicos:** El sistema gestiona 30 "asientos" de usuarios activos para proteger la integridad del servidor.
-- **Persistencia de Datos:** El sistema mantiene un historial detallado de spreads y métricas por **30 días**, garantizando la continuidad de los reportes `/spread dia/semana` incluso tras reinicios.
+## 🛠️ Notas Metodológicas (v3.0)
+- **Market Pressure Index (MPI):** Calculado mediante una suma ponderada de: Compresión de Spread (35%), Intensidad de Refresco (25%), Desequilibrio de Liquidez (20%) y Resiliencia de Profundidad (20%).
+- **Lógica de Spread:** Calculado como `((Compra - Venta) / Venta) * 100` (Market Gap).
+- **Behavioral Fingerprinting:** Utiliza un hash MD5 simplificado basado en el comportamiento temporal y volumétrico para identificar patrones recurrentes independientemente del nombre del usuario.
+- **Persistencia de Datos:** El sistema mantiene un historial detallado de spreads por 30 días y un historial detallado de anuncios (`ad_lifecycle`) por 7 días para optimizar espacio.
+- **Neutralidad Analítica:** Todo el sistema evita juicios de valor, limitándose a descripciones estadísticas y modelos probabilísticos.
 
 ---
 *Desarrollado por FastMoney Systems — Inteligencia de Mercados P2P.*

@@ -1,6 +1,6 @@
 from __future__ import annotations
 import threading
-from collections import deque
+from collections import deque, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional, Callable, Tuple
@@ -104,6 +104,10 @@ class RamWindow:
         self._compaction_interval = 60
         self._aggregator_thread: Optional[threading.Thread] = None
 
+        # v3.1 Real Flow Rotation Buffers
+        self.last_snapshots: Dict[str, Snapshot] = {}
+        self.flow_history: Dict[str, deque] = {} # pair -> deque of (ts, side, pos_block, delta)
+
     def append_snapshot(self, pair: str, ads: List[dict], timestamp: Optional[datetime] = None, **kwargs):
         ts = timestamp or datetime.now(timezone.utc)
         ad_objs = []
@@ -134,6 +138,11 @@ class RamWindow:
             # update metrics cache
             mc = self.cache_metrics.setdefault(pair, MetricsCache())
             mc.update_with_snapshot(snap)
+
+            # v3.1 Real Flow Rotation Logic
+            self._calculate_flow_rotation(pair, snap)
+            self.last_snapshots[pair] = snap
+
             self._evict_old_locked()
             # run detectors in background to avoid blocking ingestion
             try:
@@ -210,6 +219,96 @@ class RamWindow:
                         logger.info(f"Anomaly detected: Wall of {ad.quantity} by {ad.merchant} in {pair}")
         except Exception:
             pass
+
+    def _calculate_flow_rotation(self, pair: str, current_snap: Snapshot):
+        """
+        Calcula el flujo de rotación comparando con el snapshot anterior (v3.1).
+        O(N) usando diccionarios por ad_id.
+        """
+        prev_snap = self.last_snapshots.get(pair)
+        if not prev_snap:
+            return
+
+        # 1. Mapear anuncios actuales por ID para búsqueda O(1)
+        current_ads_map = {ad.ad_id: ad for ad in current_snap.ads if ad.ad_id != "N/A"}
+        merchants_in_market = {ad.merchant_id for ad in current_snap.ads}
+        
+        hist = self.flow_history.setdefault(pair, deque())
+        ts = current_snap.timestamp
+        
+        # 2. Iterar sobre anuncios previos para encontrar deltas
+        for i, prev_ad in enumerate(prev_snap.ads):
+            if prev_ad.ad_id == "N/A": continue
+            
+            curr_ad = current_ads_map.get(prev_ad.ad_id)
+            delta = 0.0
+            pos_block = (i // 10) + 1 # Bloques: 1 (1-10), 2 (11-20)...
+            
+            if curr_ad:
+                # Caso A: El anuncio sigue presente. Si la cantidad bajó y el precio es estable, hay rotación.
+                # Umbral de estabilidad de precio: 0.1%
+                price_stable = abs(curr_ad.price - prev_ad.price) / (prev_ad.price or 1) < 0.001
+                if price_stable and curr_ad.quantity < prev_ad.quantity:
+                    delta = prev_ad.quantity - curr_ad.quantity
+            else:
+                # Caso B: El anuncio desapareció.
+                # Asumir FULLY_CONSUMED si el merchant sigue o el volumen era pequeño (< max_limit)
+                merchant_still_active = prev_ad.merchant_id in merchants_in_market
+                if merchant_still_active or prev_ad.quantity <= prev_ad.max_limit:
+                    delta = prev_ad.quantity
+            
+            if delta > 0:
+                hist.append({
+                    'ts': ts,
+                    'side': prev_ad.side,
+                    'pos_block': pos_block,
+                    'delta': delta,
+                    'price': prev_ad.price
+                })
+
+        # 3. Poda de historial (mantener solo última hora)
+        cutoff = ts - timedelta(hours=1)
+        while hist and hist[0]['ts'] < cutoff:
+            hist.popleft()
+
+    def get_flow_rotation(self, pair: str) -> dict:
+        """
+        Agrega las métricas de rotación del historial (v3.1).
+        """
+        with self.lock:
+            hist = list(self.flow_history.get(pair, []))
+            latest_snap = self.last_snapshots.get(pair)
+            
+        if not hist or not latest_snap:
+            return {"error": "Sin datos de flujo"}
+            
+        total_rotated = {'buy': 0.0, 'sell': 0.0}
+        blocks = {'buy': defaultdict(float), 'sell': defaultdict(float)}
+        
+        for item in hist:
+            side = item['side']
+            total_rotated[side] += item['delta']
+            blocks[side][item['pos_block']] += item['delta']
+            
+        # Métricas de velocidad
+        duration_sec = 3600 # 1 hora
+        if hist:
+            actual_duration = (hist[-1]['ts'] - hist[0]['ts']).total_seconds()
+            if actual_duration > 60:
+                duration_sec = actual_duration
+
+        # Liquidez expuesta actual
+        exposed = {'buy': sum(a.quantity for a in latest_snap.ads if a.side == 'buy'),
+                   'sell': sum(a.quantity for a in latest_snap.ads if a.side == 'sell')}
+        
+        return {
+            "pair": pair,
+            "total_rotated": total_rotated,
+            "blocks": blocks,
+            "velocity": {side: total_rotated[side] / (duration_sec / 60) for side in ['buy', 'sell']}, # per min
+            "ratio": {side: total_rotated[side] / (exposed[side] or 1) for side in ['buy', 'sell']},
+            "duration_min": duration_sec / 60
+        }
 
     def _evict_old_locked(self):
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=self.window_seconds)

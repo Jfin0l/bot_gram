@@ -1,12 +1,19 @@
 from typing import List
-from statistics import mean
+from collections import defaultdict
 from core.ram_window import get_global
 from core.processor import format_vol, ai_meta
 from datetime import datetime
 
-
 def handle_volume(args: List[str], pair: str = 'USDT-COP') -> str:
     """Análisis de volumen y rotación (Smart Money)."""
+    token = (" ".join(args)).strip().lower() if args else ''
+    
+    if token == 'flow':
+        return handle_volume_flow(pair)
+
+    return _handle_volume_static(pair)
+
+def _handle_volume_static(pair: str) -> str:
     rw = get_global()
     if not rw:
         return "⚠️ RAM no inicializada. Inicia el worker."
@@ -30,7 +37,7 @@ def handle_volume(args: List[str], pair: str = 'USDT-COP') -> str:
         trend = " sesgo hacia el lado de VENTA 📉"
     else:
         trend = " balance estadístico ⚖️"
-    # Dominancia por Merchant (Market Share)
+        
     merchant_vols = {}
     total_market_vol = vol_buy + vol_sell
     
@@ -76,3 +83,59 @@ def handle_volume(args: List[str], pair: str = 'USDT-COP') -> str:
     }
 
     return "\n".join(lines) + ai_meta(meta)
+
+def handle_volume_flow(pair: str) -> str:
+    """Análisis de Rotación de Flujo Real (v3.1)."""
+    rw = get_global()
+    if not rw: return "⚠️ RAM no disponible."
+    
+    flow = rw.get_flow_rotation(pair)
+    if "error" in flow:
+        return f"⚠️ {flow['error']}. Se requieren al menos 2 snapshots."
+
+    total_r = flow['total_rotated']
+    total_vol = total_r['buy'] + total_r['sell']
+    velocity = flow['velocity']
+    ratio = flow['ratio']
+    
+    lines = [
+        f"🌊 <b>REAL FLOW ROTATION</b> ({pair})",
+        f"<i>Análisis de consumo efectivo (última hora)</i>",
+        "",
+        f"💸 <b>Volumen Rotado Total:</b>",
+        f"• Compra: <b>{format_vol(total_r['buy'])} USDT</b>",
+        f"• Venta:  <b>{format_vol(total_r['sell'])} USDT</b>",
+        "",
+        f"⚡ <b>Velocidad de Flujo (USDT/min):</b>",
+        f"• Buy Flow:  <b>{format_vol(velocity['buy'])}</b>",
+        f"• Sell Flow: <b>{format_vol(velocity['sell'])}</b>",
+        "",
+        f"📊 <b>Distribución por Posición:</b>",
+    ]
+
+    # Visual Distribution por bloques
+    for b in range(1, 11): 
+        b_buy = flow['blocks']['buy'].get(b, 0)
+        b_sell = flow['blocks']['sell'].get(b, 0)
+        
+        max_b = max(max(flow['blocks']['buy'].values() or [1]), max(flow['blocks']['sell'].values() or [1]))
+        bar_buy = "█" * int((b_buy / max_b) * 10) if max_b > 0 else ""
+        bar_sell = "░" * int((b_sell / max_b) * 10) if max_b > 0 else ""
+        
+        label = f"{(b-1)*10+1:2d}-{b*10:3d}"
+        if b_buy > 0 or b_sell > 0:
+            lines.append(f"<code>{label}</code> | 🟢{bar_buy:<10} 🔴{bar_sell:<10}")
+
+    lines.append("")
+    lines.append(f"🔄 <b>Ratio de Rotación:</b>")
+    lines.append(f"• Buy:  <b>{ratio['buy']*100:.1f}%</b> de la liq. expuesta")
+    lines.append(f"• Sell: <b>{ratio['sell']*100:.1f}%</b> de la liq. expuesta")
+    
+    info = {
+        "type": "flow_rotation",
+        "total": total_vol,
+        "velocity_buy": velocity['buy'],
+        "velocity_sell": velocity['sell']
+    }
+    
+    return "\n".join(lines) + ai_meta(info)
