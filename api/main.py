@@ -47,23 +47,29 @@ app.include_router(pulse.router, tags=["heartbeat"])
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
-# Si existe la carpeta dist, la servimos
-frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
+# Resolución robusta de rutas
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+frontend_dist = os.path.join(BASE_DIR, "frontend", "dist")
+
+import logging
+logger = logging.getLogger(__name__)
+
 if os.path.exists(frontend_dist):
-    app.mount("/assets", StaticFiles(directory=os.path.join(frontend_dist, "assets")), name="assets")
+    # Primero montamos los assets específicos
+    assets_path = os.path.join(frontend_dist, "assets")
+    if os.path.exists(assets_path):
+        app.mount("/assets", StaticFiles(directory=assets_path), name="assets")
+
+    # Servir el root explícitamente para evitar 404 en /
+    @app.get("/")
+    async def get_index():
+        return FileResponse(os.path.join(frontend_dist, "index.html"))
     
-    @app.get("/{full_path:path}")
-    async def serve_frontend(full_path: str):
-        # Excluir rutas de la API de la captura del frontend
-        if full_path.startswith("api/") or full_path.startswith("ws/"):
-            # Esto no debería ocurrir normalmente por el orden de los routers, 
-            # pero es una capa extra de seguridad.
-            return None
-        
-        index_path = os.path.join(frontend_dist, "index.html")
-        if os.path.exists(index_path):
-            return FileResponse(index_path)
-        return {"error": "Frontend not built. Run 'npm run build' in /frontend directory."}
+    # Montar el resto de la carpeta frontend
+    app.mount("/", StaticFiles(directory=frontend_dist), name="frontend")
+    logger.info(f"Dashboard Frontend detectado y montado desde: {frontend_dist}")
+else:
+    logger.warning(f"Dashboard Frontend NO encontrado en: {frontend_dist}")
 
 if __name__ == "__main__":
     port = int(os.getenv("API_PORT", 8000))
