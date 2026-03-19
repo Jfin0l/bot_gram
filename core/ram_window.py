@@ -103,6 +103,7 @@ class RamWindow:
         self._stop_event = threading.Event()
         self._compaction_interval = 60
         self._aggregator_thread: Optional[threading.Thread] = None
+        self.on_update_callbacks: List[Callable] = []
 
         # v3.1 Real Flow Rotation Buffers
         self.last_snapshots: Dict[str, Snapshot] = {}
@@ -152,6 +153,15 @@ class RamWindow:
                 t.start()
             except Exception:
                 pass
+            
+            # v3.5 API Broadcast Callbacks
+            for cb in self.on_update_callbacks:
+                try:
+                    # Async-Safety: If the callback is async (FastAPI), we need it to be handled accordingly.
+                    # For simplicity, we assume these are bridge functions that queue the event.
+                    cb(pair, snap)
+                except Exception:
+                    pass
 
     def _run_detectors(self, pair: str, ts: datetime, snap: Snapshot):
         # Run available detectors; each detector should be robust and use core.db.save_event

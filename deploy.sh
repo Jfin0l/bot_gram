@@ -67,28 +67,31 @@ API_NAME="api_gram"
 
 # 6. Lógica de PM2
 function start_app() {
-    # Proceso 1: Bot de Telegram
+    # Proceso 1: Bot de Telegram + Ingest Worker
     pm2 describe $APP_NAME > /dev/null 2>&1
     if [ $? -eq 0 ]; then
         print_status "Recargando Bot ($APP_NAME)..."
         pm2 reload $APP_NAME
     else
         print_status "Iniciando Bot ($APP_NAME)..."
-        pm2 start scripts/run_bot.py --name $APP_NAME --interpreter ./.venv/bin/python3
+        # max-memory-restart previene que fallos de memoria bloqueen el VPS (Límite 500MB p/proceso)
+        pm2 start scripts/run_bot.py --name $APP_NAME --interpreter ./.venv/bin/python3 --max-memory-restart 500M
     fi
 
-    # Proceso 2: API FastAPI (Uvicorn)
+    # Proceso 2: API FastAPI (High Performance Pulse)
     pm2 describe $API_NAME > /dev/null 2>&1
     if [ $? -eq 0 ]; then
         print_status "Recargando API ($API_NAME)..."
         pm2 reload $API_NAME
     else
         print_status "Iniciando API ($API_NAME)..."
-        # Usamos el python del venv directamente para ejecutar uvicorn como módulo
-        pm2 start "./.venv/bin/python3 -m uvicorn api.main:app --host 0.0.0.0 --port 8000" --name $API_NAME
+        # Iniciamos con uvicorn y 2 workers para mayor concurrencia en el dashboard
+        pm2 start "./.venv/bin/python3 -m uvicorn api.main:app --host 0.0.0.0 --port 8000 --workers 2" \
+            --name $API_NAME --max-memory-restart 400M
     fi
     
     pm2 save
+    print_status "Despliegue ALPHA completado. API escuchando en prot:8000"
 }
 
 function stop_app() {

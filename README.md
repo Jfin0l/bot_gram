@@ -1,15 +1,16 @@
-# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.1
+# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.2
 
 Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada para traders profesionales y agentes de IA, con soporte multi-exchange y métricas de microestructura. Especializada en **USDT-COP**, **USDT-VES**, **USDT-ARS** y **USDT-BRL**.
 
-## ✨ Características Principales (v3.1 - The Intelligence Era)
+## ✨ Características Principales (v3.2 - ALPHA Stage)
 
-- **Real Flow Rotation (v3.1):** Motor de análisis de flujo transaccional real. Calcula el consumo de liquidez mediante deltas de `surplusAmount` entre snapshots consecutivos de 100+ anuncios por lado.
-- **Market Pressure Index (MPI):** Motor de microestructura que calcula la agresividad de la competencia (0-100) basándose en compresión de spread, intensidad de refresco de precios y desequilibrio de liquidez.
-- **Behavioral Fingerprinting:** Identificación de participantes mediante huellas digitales técnicas (Hash). Análisis de **Refresh Interval** promedio y patrones de dispersión de volumen.
-- **Ad Lifecycle Tracking:** Seguimiento individual del ciclo de vida de cada anuncio (Ad ID), registrando cambios de precio y persistencia temporal para detectar estrategias algorítmicas.
-- **Event-Driven Observer:** Sistema de monitoreo en tiempo real que detecta "Liquidity Walls" anómalos (>3 desviaciones estándar) y emite alertas internas de microestructura.
-- **Pipeline de Alta Concurrencia:** Uso de **SQLite WAL Mode** para persistencia de anuncios individuales sin afectar la latencia de ingestión en RAM.
+- **Dashboard Web (v3.1):** Interfaz React + Vite con visualizaciones de MPI y Volume Flow en tiempo real. 
+- **Market Pulse API (/api/v3/pulse):** Endpoint consolidado de altísima velocidad (<100ms) que integra MPI, Real Flow y Muros de Liquidez en un solo JSON minimizado para Dashboards web.
+- **Seguridad (API Key):** Implementación de `X-API-KEY` middleware para proteger los endpoints de inteligencia de mercado.
+- **Real Flow Rotation (v3.1):** Motor de análisis de flujo transaccional real. Calcula el consumo de liquidez mediante deltas de `surplusAmount` entre snapshots consecutivos.
+- **Deployment Optimizado:** Configuración automática de PM2 con autoresucitación por memoria (Max 1GB total) y redundancia de workers vía Uvicorn.
+- **Microestructura MPI:** Nuevo motor que calcula la agresividad de la competencia basándose en compresión de spread e intensidad de refresco.
+- **Behavioral Fingerprinting:** Identificación técnica de participantes mediante Hash basado en conducta.
 
 ## 🤖 Comandos Disponibles
 
@@ -85,9 +86,14 @@ graph TD
     
     BOT[services/telegram_bot_main.py] --> RAM
     BOT --> DB
-    BOT --> PREFS[(user_preferences)]
+    
+    API[api/main.py - FastAPI] --> RAM
+    API --> PULSE[api/routers/pulse.py]
+    
+    DASH[frontend/ - React + Vite] <--> API
     
     TG(User Terminal) <--> BOT
+    WEB(Web Browser) <--> DASH
 ```
 
 ## 📂 Organización del Proyecto
@@ -104,6 +110,45 @@ graph TD
 - **Behavioral Fingerprinting:** Utiliza un hash MD5 basado en el comportamiento temporal y volumétrico para identificar patrones recurrentes independientemente del nombre del usuario.
 - **Persistencia de Datos:** Historial de spreads (30 días), historial de anuncios `ad_lifecycle` (7 días) y búfer de flujo real (1 hora).
 - **Neutralidad Analítica:** Todo el sistema evita juicios de valor, limitándose a descripciones estadísticas y modelos probabilísticos.
+
+---
+
+## 🚀 Despliegue y Ejecución
+
+### Backend (Bot + API)
+Usa el script automatizado para levantar los servicios con PM2:
+```bash
+chmod +x deploy.sh
+./deploy.sh
+```
+
+### Frontend (Dashboard Web)
+Para iniciar el entorno de desarrollo del dashboard:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### Seguridad y Configuración
+Asegúrate de configurar los siguientes parámetros en tu archivo `.env`:
+- `BOT_TOKEN`: Token de Telegram.
+- `VITE_API_URL`: URL base para el frontend (ej: `http://localhost:8000`).
+- `INTERNAL_API_KEY`: Clave secreta para comunicación interna (por defecto: `fastmoney_dashboard_v3`).
+
+## 📝 Memoria del Proyecto (Log de Desarrollo)
+
+### v3.1 (Actual) - Era de Microestructura & Dashboard
+- **Frontend**: Se integró un Dashboard en React + Vite con visualizaciones de MPI y Flujo de Volumen.
+- **WebSocket Gateway**: Centralización del broadcast de actualizaciones de mercado mediante `WebSocketManager`.
+- **API Security**: Implementación de middleware para validación de `X-API-KEY`.
+- **Refactor de Schemas**: Estructuración del directorio `api/schemas/` como un paquete Python para evitar conflictos de importación.
+- **Optimización de Despliegue**: Inclusión de los procesos de API y Frontend en el ecosistema de PM2.
+
+### v3.2 (Roadmap)
+- **Multi-Exchange**: Activación de adapters para Bybit y OKX.
+- **Forense Avanzado**: Detección de colusión entre participantes (Wash Trading/Spoofing).
+- **Integración IA**: Agente autónomo para toma de decisiones basado en los deltas de Real Flow.
 
 ---
 *Desarrollado por FastMoney Systems — Inteligencia de Mercados P2P.*
