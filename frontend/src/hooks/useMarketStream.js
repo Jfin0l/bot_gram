@@ -1,9 +1,16 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ReconnectingWebSocket from 'reconnecting-websocket';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-// Convert http://... to ws://...
-const WS_BASE_URL = API_BASE_URL.replace(/^http/, 'ws');
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+// Convert to WS URL: If relative (empty), use current window location
+const getWsUrl = () => {
+  if (!API_BASE_URL) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}`;
+  }
+  return API_BASE_URL.replace(/^http/, 'ws');
+};
+const WS_BASE_URL = getWsUrl();
 
 export function useMarketStream(useMock = false) {
   const [data, setData] = useState(null);

@@ -4,25 +4,25 @@ import os
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # Excluir la raíz y los websockets de la validación simple si es necesario
-        allowed_paths = [
-            "/", 
-            "/api/v1/ws/market-stream",
-            "/api/v3/pulse", # Permitir pulso para el dashboard sin auth manual (GET)
-        ]
+        path = request.url.path
         
-        if request.url.path in allowed_paths:
+        # Whitelist para Frontend Estático y Endpoints públicos
+        is_static = path.startswith("/assets/") or path in ["/", "/favicon.ico", "/vite.svg", "/index.html"]
+        is_public_api = path in ["/api/v1/ws/market-stream", "/api/v3/pulse"]
+        
+        if is_static or is_public_api:
             return await call_next(request)
             
-        api_key = request.headers.get("X-API-KEY")
-        internal_key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
-        
-        if not api_key or api_key != internal_key:
-            from fastapi.responses import JSONResponse
-            return JSONResponse(
-                status_code=403, 
-                content={"detail": "Unauthorized access"}
-            )
+        # El resto de /api/* requiere API KEY
+        if path.startswith("/api/"):
+            api_key = request.headers.get("X-API-KEY")
+            internal_key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
             
-        response = await call_next(request)
-        return response
+            if not api_key or api_key != internal_key:
+                from fastapi.responses import JSONResponse
+                return JSONResponse(
+                    status_code=403, 
+                    content={"detail": "Unauthorized access"}
+                )
+        
+        return await call_next(request)

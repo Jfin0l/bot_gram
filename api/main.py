@@ -37,19 +37,33 @@ app.add_middleware(
 )
 app.add_middleware(APIKeyMiddleware)
 
-@app.get("/")
-async def root():
-    return {
-        "status": "online", 
-        "version": "3.5.0",
-        "intelligence_era": "v3.1 Real Flow"
-    }
-
 # Los routers
 from api.routers import payments, market_intel, pulse
 app.include_router(payments.router, tags=["payments"])
 app.include_router(market_intel.router, tags=["intelligence"])
 app.include_router(pulse.router, tags=["heartbeat"])
+
+# 5. Servir Frontend como estático (v3.1 Production Ready)
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+
+# Si existe la carpeta dist, la servimos
+frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
+if os.path.exists(frontend_dist):
+    app.mount("/assets", StaticFiles(directory=os.path.join(frontend_dist, "assets")), name="assets")
+    
+    @app.get("/{full_path:path}")
+    async def serve_frontend(full_path: str):
+        # Excluir rutas de la API de la captura del frontend
+        if full_path.startswith("api/") or full_path.startswith("ws/"):
+            # Esto no debería ocurrir normalmente por el orden de los routers, 
+            # pero es una capa extra de seguridad.
+            return None
+        
+        index_path = os.path.join(frontend_dist, "index.html")
+        if os.path.exists(index_path):
+            return FileResponse(index_path)
+        return {"error": "Frontend not built. Run 'npm run build' in /frontend directory."}
 
 if __name__ == "__main__":
     port = int(os.getenv("API_PORT", 8000))

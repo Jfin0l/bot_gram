@@ -90,8 +90,20 @@ function start_app() {
             --name $API_NAME --max-memory-restart 400M
     fi
     
+    # Proceso 3: Frontend Build (v3.1 Production)
+    print_status "Construyendo Frontend (v3.1 Production)..."
+    cd frontend && npm install && npm run build && cd ..
+    if [ $? -eq 0 ]; then
+        print_status "Frontend construido exitosamente en /frontend/dist"
+        # Detener el servidor de desarrollo pm2 si existía
+        pm2 stop frontend_vite > /dev/null 2>&1
+        pm2 delete frontend_vite > /dev/null 2>&1
+    else
+        print_warn "Fallo al construir el frontend. Revisa logs de npm."
+    fi
+
     pm2 save
-    print_status "Despliegue ALPHA completado. API escuchando en prot:8000"
+    print_status "Despliegue ALPHA completado. API escuchando en port:8000"
 }
 
 function stop_app() {
