@@ -124,6 +124,8 @@ class RamWindow:
                     merchant_id=str(a.get('merchant_id', 'N/A')),
                     ad_id=str(a.get('ad_id', 'N/A'))
                 )
+                if ad.ad_id == "N/A":
+                    logger.warning(f"⚠️ [FlowEngine] Ad sin ID recibido para {pair}. El tracker de flujo requiere advNo.")
                 ad_objs.append(ad)
             except Exception:
                 continue
@@ -246,8 +248,8 @@ class RamWindow:
             
             if curr_ad:
                 # Caso A: El anuncio sigue presente. Si la cantidad bajó y el precio es estable, hay rotación.
-                # Umbral de estabilidad de precio: 0.1%
-                price_stable = abs(curr_ad.price - prev_ad.price) / (prev_ad.price or 1) < 0.001
+                # Umbral de estabilidad de precio: 1.0% para ser más permisivos con el flow (v3.1.2)
+                price_stable = abs(curr_ad.price - prev_ad.price) / (prev_ad.price or 1) < 0.01
                 if price_stable and curr_ad.quantity < prev_ad.quantity:
                     delta = prev_ad.quantity - curr_ad.quantity
             else:

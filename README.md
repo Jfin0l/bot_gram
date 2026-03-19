@@ -1,16 +1,15 @@
-# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.0
+# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.1
 
 Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada para traders profesionales y agentes de IA, con soporte multi-exchange y métricas de microestructura. Especializada en **USDT-COP**, **USDT-VES**, **USDT-ARS** y **USDT-BRL**.
 
-## ✨ Características Principales (v3.0 - The Intelligence Era)
+## ✨ Características Principales (v3.1 - The Intelligence Era)
 
-- **Market Pressure Index (MPI):** Nuevo motor de microestructura que calcula la agresividad de la competencia (0-100) basándose en compresión de spread, intensidad de refresco de precios y desequilibrio de liquidez.
+- **Real Flow Rotation (v3.1):** Motor de análisis de flujo transaccional real. Calcula el consumo de liquidez mediante deltas de `surplusAmount` entre snapshots consecutivos de 100+ anuncios por lado.
+- **Market Pressure Index (MPI):** Motor de microestructura que calcula la agresividad de la competencia (0-100) basándose en compresión de spread, intensidad de refresco de precios y desequilibrio de liquidez.
 - **Behavioral Fingerprinting:** Identificación de participantes mediante huellas digitales técnicas (Hash). Análisis de **Refresh Interval** promedio y patrones de dispersión de volumen.
 - **Ad Lifecycle Tracking:** Seguimiento individual del ciclo de vida de cada anuncio (Ad ID), registrando cambios de precio y persistencia temporal para detectar estrategias algorítmicas.
 - **Event-Driven Observer:** Sistema de monitoreo en tiempo real que detecta "Liquidity Walls" anómalos (>3 desviaciones estándar) y emite alertas internas de microestructura.
-- **Market Participant Analytics:** Seguimiento por ID único (`userNo`). Cálculo de **Automation Likelihood** con niveles de probabilidad (ALTA, MEDIA, BAJA).
-- **Arquitectura Multi-Exchange:** Soporte nativo para Binance con infraestructura escalable para Bybit y OKX bajo el patrón Factory.
-- **Pipeline de Alta Concurrencia:** Uso de **SQLite WAL Mode** y procesamiento en segundo plano para persistencia de anuncios individuales sin afectar la latencia de la RAM Window.
+- **Pipeline de Alta Concurrencia:** Uso de **SQLite WAL Mode** para persistencia de anuncios individuales sin afectar la latencia de ingestión en RAM.
 
 ## 🤖 Comandos Disponibles
 
@@ -26,8 +25,9 @@ Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada par
 - `/spread <banco>` — Spread filtrado por método de pago (ej: `/spread banesco`, `/spread bancolombia`).
 - `/spread >X.X` — Análisis de viabilidad técnica para un umbral de rentabilidad.
 
-### 📊 Liquidez y Profundidad
-- `/volume` — Análisis de liquidez expuesta, ratio de rotación y **Dominancia de Merchants**.
+### 📊 Liquidez y Flujo (Volume)
+- `/volume` — Análisis estático de liquidez expuesta y dominancia de mercado (Market Share).
+- `/volume flow` — **NUEVO (v3.1).** Análisis de flujo real. Muestra la rotación efectiva, velocidad de consumo (USDT/min) y distribución por bloques de posición.
 - `/depth` — Simulación de slippage por montos ($1k a $50k).
 - `/depth muro` — **NUEVO.** Detalle de muros de liquidez (Posición, Volumen, Precio).
 - `/depth <banco>` — **NUEVO.** Profundidad y slippage filtrado por banco específico.
@@ -98,11 +98,11 @@ graph TD
 - `services/users/` - Gestión de límites, slots y comportamiento de usuario.
 - `adapters/` - Componentes legados de red (en migración a `exchanges/`).
 
-## 🛠️ Notas Metodológicas (v3.0)
+## 🛠️ Notas Metodológicas (v3.1)
+- **Real Flow Rotation:** Algoritmo de comparación $O(N)$ que identifica el consumo neto de anuncios estables. Clasifica las desapariciones como "Fully Consumed" bajo heurísticas de persistencia de merchant.
 - **Market Pressure Index (MPI):** Calculado mediante una suma ponderada de: Compresión de Spread (35%), Intensidad de Refresco (25%), Desequilibrio de Liquidez (20%) y Resiliencia de Profundidad (20%).
-- **Lógica de Spread:** Calculado como `((Compra - Venta) / Venta) * 100` (Market Gap).
-- **Behavioral Fingerprinting:** Utiliza un hash MD5 simplificado basado en el comportamiento temporal y volumétrico para identificar patrones recurrentes independientemente del nombre del usuario.
-- **Persistencia de Datos:** El sistema mantiene un historial detallado de spreads por 30 días y un historial detallado de anuncios (`ad_lifecycle`) por 7 días para optimizar espacio.
+- **Behavioral Fingerprinting:** Utiliza un hash MD5 basado en el comportamiento temporal y volumétrico para identificar patrones recurrentes independientemente del nombre del usuario.
+- **Persistencia de Datos:** Historial de spreads (30 días), historial de anuncios `ad_lifecycle` (7 días) y búfer de flujo real (1 hora).
 - **Neutralidad Analítica:** Todo el sistema evita juicios de valor, limitándose a descripciones estadísticas y modelos probabilísticos.
 
 ---

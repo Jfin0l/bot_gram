@@ -23,11 +23,11 @@ def format_vol(val):
 
 
 def ai_meta(data_dict: dict) -> str:
-    """Genera un bloque de metadatos JSON para agentes IA, oculto tras spoiler."""
+    """Metadatos para IA totalmente discretos (v3.2)."""
     try:
-        json_str = json.dumps(data_dict, ensure_ascii=False)
-        # Separar un poco y poner en spoiler para que sea discreto
-        return f"\n\n<tg-spoiler>📦 <code>{json_str}</code></tg-spoiler>"
+        json_str = json.dumps(data_dict, separators=(',', ':'), ensure_ascii=False)
+        # Separador invisible (Braille blank) + Spoiler con tag mínimo
+        return f"\n\n\u2800<tg-spoiler>AI:{json_str}</tg-spoiler>"
     except Exception:
         return ""
 

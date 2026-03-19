@@ -69,6 +69,7 @@ class BinanceExchange(ExchangeInterface):
                 adv = item.get("adv", {})
                 advertiser = item.get("advertiser", {})
                 ads.append({
+                    'ad_id': str(adv.get("advNo", "N/A")),
                     'price': float(adv["price"]),
                     'quantity': float(adv.get("tradableQuantity") or adv.get("surplusAmount") or 0),
                     'merchant_name': advertiser.get("nickName", advertiser.get("nick", "N/A")),
