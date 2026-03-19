@@ -4,6 +4,9 @@ import os
 
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        if request.scope["type"] == "websocket":
+            return await call_next(request)
+            
         path = request.url.path
         
         # Whitelist para Frontend Estático y Endpoints públicos

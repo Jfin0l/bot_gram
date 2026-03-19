@@ -100,14 +100,21 @@ def setup_api_callbacks():
     
     def on_window_update(pair: str, snap):
         # Este bridge se ejecuta en el hilo de ingestión
-        # Generar resumen rápido para broadcast
+        # Generar resumen rápido para broadcast (v3.1 Dashboard ready)
         mpi_data = calculate_mpi(pair)
+        flow = rw.get_flow_rotation(pair) or {}
+        
         summary = {
             "type": "market_update",
             "pair": pair,
             "mpi": mpi_data.get('mpi', 0),
             "state": mpi_data.get('state'),
-            "ts": datetime.now(timezone.utc).isoformat()
+            "volume_flow": {
+                "buy_pressure": round(flow.get('total_rotated', {}).get('buy', 0), 2),
+                "sell_pressure": round(flow.get('total_rotated', {}).get('sell', 0), 2),
+                "delta_surplus": round(flow.get('delta_surplus', 0), 2)
+            },
+            "timestamp": datetime.now(timezone.utc).isoformat()
         }
         
         # Debemos usar el loop de asyncio de la API si está corriendo
