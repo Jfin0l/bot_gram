@@ -94,6 +94,11 @@ async def websocket_endpoint(websocket: WebSocket, channel: str = "market_summar
     except WebSocketDisconnect:
         manager.disconnect(websocket, channel)
 
+from fastapi import Request
+@router.get("/ws/market-stream")
+async def ws_fallback(request: Request):
+    return {"headers": dict(request.headers), "client": str(request.client)}
+
 # Inicialización de Callback para Broadcast Real-time
 def setup_api_callbacks():
     rw = get_global()

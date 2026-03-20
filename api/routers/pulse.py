@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from typing import List, Dict, Optional
 from datetime import datetime, timezone, timedelta
 import sqlite3
@@ -6,9 +6,23 @@ import json
 
 from core.ram_window import get_global
 from services.analytics.microstructure import calculate_mpi
+from api.websocket_manager import manager
 from core import db
 
 router = APIRouter(prefix="/api/v3")
+
+_LATEST_PULSE = {}
+
+@router.post("/pulse/internal")
+async def update_internal_pulse(request: Request):
+    """Endpoint interno usado por bot_gram para pushear el estado real-time en memoria."""
+    data = await request.json()
+    pair = data.get("pair", "USDT-COP")
+    _LATEST_PULSE[pair] = data
+    
+    # Broadcast inmediato a Dashboards conectados vía WebSocket
+    await manager.broadcast(data, "market_summary")
+    return {"status": "ok", "broadcasted": True}
 
 @router.get("/pulse")
 async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
@@ -18,6 +32,13 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
     """
     rw = get_global()
     
+    # Priorizar datos en caliente enviados desde el worker bot_gram
+    cached = _LATEST_PULSE.get(pair)
+    if cached and not history:
+        # Re-formatear al formato pulse si es necesario, o devolver raw
+        # Para compatibilidad con el dashboard `MarketGauge` y `VolumeFlow` usamos el JSON del worker:
+        return cached
+
     # 1. MPI & Market State
     mpi_data = calculate_mpi(pair)
     

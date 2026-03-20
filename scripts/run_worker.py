@@ -69,6 +69,46 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
     _window = ram_window.init_global(window_seconds=6 * 3600)
     aggregator.start_aggregator(_window, bucket_seconds=600)
 
+    # Inyectar callback para reportar a api_gram por http local
+    def on_window_update_http(pair: str, snap):
+        try:
+            import requests, os
+            from datetime import datetime, timezone
+            from services.analytics.microstructure import calculate_mpi
+            
+            mpi_data = calculate_mpi(pair)
+            flow = _window.get_flow_rotation(pair) or {}
+            
+            summary = {
+                "status": "pulse_ok",
+                "type": "market_update",
+                "pair": pair,
+                "mpi": {
+                    "score": mpi_data.get('mpi', 0),
+                    "state": mpi_data.get('state', 'N/D')
+                },
+                "flow": {
+                    "rotated_buy": round(flow.get('total_rotated', {}).get('buy', 0), 2),
+                    "rotated_sell": round(flow.get('total_rotated', {}).get('sell', 0), 2),
+                    "delta_surplus": round(flow.get('delta_surplus', 0), 2)
+                },
+                "volume_flow": { # Frontend Dashboard Legacy compat
+                    "buy_pressure": round(flow.get('total_rotated', {}).get('buy', 0), 2),
+                    "sell_pressure": round(flow.get('total_rotated', {}).get('sell', 0), 2),
+                    "delta_surplus": round(flow.get('delta_surplus', 0), 2)
+                },
+                "ts_utc": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat()
+            }
+            
+            key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
+            requests.post("http://127.0.0.1:8000/api/v3/pulse/internal", json=summary, headers={"X-API-KEY": key}, timeout=2)
+        except Exception as e:
+            # Ignoramos si api_gram está desconectado
+            pass
+
+    _window.on_update_callbacks.append(on_window_update_http)
+
     _ingest_stop_event.clear()
     _ingest_thread = threading.Thread(target=_ingest_loop, args=(
         _window, _ingest_stop_event, ingest_interval, ingest_min_rows), daemon=False)
