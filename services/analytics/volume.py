@@ -95,7 +95,7 @@ def handle_volume_flow(pair: str) -> str:
 
     total_r = flow['total_rotated']
     total_vol = total_r['buy'] + total_r['sell']
-    velocity = flow['velocity']
+    velocity = flow['velocity_usdt_min']
     ratio = flow['ratio']
     
     lines = [
