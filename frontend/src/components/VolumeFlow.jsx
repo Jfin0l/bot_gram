@@ -2,9 +2,19 @@ import React from 'react';
 import { motion } from 'framer-motion';
 
 const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) => {
+  // Relative Scaling: We compare both to find the dominant side
+  const total = buy_pressure + sell_pressure;
+  const buyPct = total > 0 ? (buy_pressure / total) * 100 : 0;
+  const sellPct = total > 0 ? (sell_pressure / total) * 100 : 0;
+  
   // Normalize delta_surplus to something visually reasonable (-100 to 100)
   const normalizedDelta = Math.max(-100, Math.min(100, delta_surplus));
   const isPositive = normalizedDelta > 0;
+
+  const formatVolume = (val) => {
+    if (val >= 1000) return `${(val / 1000).toFixed(1)}k`;
+    return val.toFixed(0);
+  };
 
   return (
     <div className="flex flex-col p-6 glass-card w-full max-w-lg">
@@ -13,15 +23,18 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
       {/* Buy Pressure Bar */}
       <div className="mb-6">
         <div className="flex justify-between items-center mb-2">
-          <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Buy Pressure</span>
-          <span className="text-sm font-bold text-premium-success">{buy_pressure.toFixed(1)} BUYS</span>
+          <div className="flex flex-col">
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Buy Pressure</span>
+            <span className="text-[10px] text-gray-600 font-mono">Total Rotated: {formatVolume(buy_pressure)} USDT</span>
+          </div>
+          <span className="text-sm font-bold text-premium-success">{buyPct.toFixed(1)}%</span>
         </div>
-        <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
+        <div className="w-full bg-white/5 h-2.5 rounded-full overflow-hidden">
           <motion.div 
-            className="h-full bg-gradient-to-r from-emerald-600 to-premium-success rounded-full"
+            className="h-full bg-gradient-to-r from-emerald-600/60 to-premium-success rounded-full"
             initial={{ width: 0 }}
-            animate={{ width: `${Math.min(100, buy_pressure)}%` }}
-            transition={{ duration: 0.8 }}
+            animate={{ width: `${buyPct}%` }}
+            transition={{ type: 'spring', bounce: 0.2, duration: 1 }}
           />
         </div>
       </div>
@@ -29,48 +42,52 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
       {/* Sell Pressure Bar */}
       <div className="mb-10">
         <div className="flex justify-between items-center mb-2">
-          <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Sell Pressure</span>
-          <span className="text-sm font-bold text-premium-danger">{sell_pressure.toFixed(1)} SELLS</span>
+          <div className="flex flex-col">
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Sell Pressure</span>
+            <span className="text-[10px] text-gray-600 font-mono">Total Rotated: {formatVolume(sell_pressure)} USDT</span>
+          </div>
+          <span className="text-sm font-bold text-premium-danger">{sellPct.toFixed(1)}%</span>
         </div>
-        <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
+        <div className="w-full bg-white/5 h-2.5 rounded-full overflow-hidden">
           <motion.div 
-            className="h-full bg-gradient-to-r from-rose-600 to-premium-danger rounded-full"
+            className="h-full bg-gradient-to-r from-rose-600/60 to-premium-danger rounded-full"
             initial={{ width: 0 }}
-            animate={{ width: `${Math.min(100, sell_pressure)}%` }}
-            transition={{ duration: 0.8 }}
+            animate={{ width: `${sellPct}%` }}
+            transition={{ type: 'spring', bounce: 0.2, duration: 1 }}
           />
         </div>
       </div>
 
-      {/* Delta Surplus Visualization (Horizontal Bar from Center) */}
+      {/* Delta Surplus Visualization */}
       <div className="pt-6 border-t border-white/10">
         <div className="flex justify-between items-center mb-4">
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Delta Surplus</span>
+          <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Delta Surplus (Net Rotation)</span>
           <span className={`text-lg font-black ${isPositive ? 'text-premium-success' : 'text-premium-danger'}`}>
-            {isPositive ? '+' : ''}{delta_surplus.toFixed(2)}
+            {isPositive ? '+' : ''}{delta_surplus.toFixed(2)} USDT
           </span>
         </div>
         
-        <div className="relative w-full h-8 bg-white/3 rounded-lg overflow-hidden flex items-center">
-          {/* Vertical Middle Line */}
+        <div className="relative w-full h-8 bg-white/3 rounded-lg overflow-hidden flex items-center shadow-inner">
           <div className="absolute left-1/2 top-0 bottom-0 w-[2px] bg-white/10 z-10" />
           
           <motion.div 
             className={`h-full absolute ${isPositive ? 'left-1/2' : 'right-1/2'}`}
             initial={{ width: 0 }}
             animate={{ 
-              width: `${Math.abs(normalizedDelta) / 2}%`,
+              width: `${Math.min(50, Math.abs(normalizedDelta) / 2)}%`,
               backgroundColor: isPositive ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)' 
             }}
             transition={{ type: 'spring', damping: 15 }}
           />
-          <div className={`h-1 w-[4px] absolute rounded-full ${isPositive ? 'left-1/2' : 'right-1/2'} ${isPositive ? 'bg-premium-success' : 'bg-premium-danger'} z-20`}
-               style={{ transform: isPositive ? `translateX(${Math.abs(normalizedDelta)/2}%)` : `translateX(-${Math.abs(normalizedDelta)/2}%)` }}
-          />
+          <div className={`h-full w-[2px] absolute ${isPositive ? 'left-1/2' : 'right-1/2'} ${isPositive ? 'bg-premium-success' : 'bg-premium-danger'} z-20`}
+               style={{ transform: isPositive ? `translateX(${Math.min(2500, Math.abs(normalizedDelta)*10)}%)` : `translateX(-${Math.min(2500, Math.abs(normalizedDelta)*10)}%)` }}
+          >
+            <div className="absolute -top-1 -left-1 w-2 h-2 rounded-full border border-white/20 bg-inherit" />
+          </div>
         </div>
         <div className="flex justify-between mt-2 text-[10px] text-gray-600 font-mono tracking-tighter">
           <span>HIGH SELL PRESSURE</span>
-          <span>NEUTRAL</span>
+          <span className="text-white/20">NEUTRAL</span>
           <span>HIGH BUY PRESSURE</span>
         </div>
       </div>

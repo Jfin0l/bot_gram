@@ -139,11 +139,20 @@ def handle_market(args: List[str], pair: str = 'USDT-COP') -> str:
     if "error" in data:
         return f"⚠️ Error: {data['error']}"
 
+    # Mapeo de Estado Térmico
+    if data['mpi'] < 30:
+        thermal = "❄️ COLD (Mercado Lento/Estable)"
+    elif data['mpi'] <= 75:
+        thermal = "⚖️ NORMAL (Dinámico/Saludable)"
+    else:
+        thermal = "🔥 HOT (Guerra de Precios/Agresivo)"
+
     lines = [
         f"🧭 <b>ESTADO DE MICROESTRUCTURA</b> ({pair})",
         "",
+        f"🌡️ <b>ESTADO TÉRMICO: {thermal}</b>",
         f"📊 <b>MPI Score: {data['mpi']} / 100</b>",
-        f"🌡️ Estado: <b>{data['state']}</b>",
+        f"📦 Fase: <b>{data['state']}</b>",
         f"<i>{data['description']}</i>",
         "",
         "<b>Componentes de Presión:</b>",
@@ -154,7 +163,7 @@ def handle_market(args: List[str], pair: str = 'USDT-COP') -> str:
         "",
         f"🚀 <b>Driver Principal:</b> {data['main_driver']}",
         "",
-        f"💡 <i>El Market Pressure Index mide la agresividad de la competencia en tiempo real.</i>"
+        f"💡 <i>El MPI mide la agresividad competitiva mediante análisis de microestructura.</i>"
     ]
     
     return "\n".join(lines) + processor.ai_meta(data)

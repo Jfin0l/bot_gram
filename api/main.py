@@ -63,7 +63,10 @@ if os.path.exists(frontend_dist):
     # Servir el root explícitamente para evitar 404 en /
     @app.get("/")
     async def get_index():
-        return FileResponse(os.path.join(frontend_dist, "index.html"))
+        return FileResponse(
+            os.path.join(frontend_dist, "index.html"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
+        )
     
     # Montar el resto de la carpeta frontend
     app.mount("/", StaticFiles(directory=frontend_dist), name="frontend")

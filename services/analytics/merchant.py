@@ -11,6 +11,11 @@ from core.detectors.merchant_intel import calculate_automation_score
 
 
 def _cutoff(seconds: int = 3600):
+    """
+    Define el umbral de 'Memoria de Corto Plazo' para el análisis de alta frecuencia.
+    LÓGICA ECONÓMICA: 1 hora es el estándar para detectar ciclos de reposición de bots y
+    el tiempo promedio de rotación de liquidez en el top del libro de órdenes.
+    """
     return datetime.now(timezone.utc) - timedelta(seconds=seconds)
 
 
@@ -225,7 +230,12 @@ def _format_merchant_list(merchants: List[Tuple], title: str, side_desc: str = "
 
 
 def _build_merchant_profile(name: str, pair: str) -> str:
-    """Construye el perfil detallado de un merchant especifico."""
+    """
+    Construye el perfil detallado de un merchant específico cruzando RAM y DB.
+    
+    LÓGICA ECONÓMICA: El perfil permite diferenciar entre 'Market Makers' (volumen masivo, baja variancia)
+    y 'Traders Oportunistas' (volumen esporádico, alta variancia de precio). Es la base del scoring conductual.
+    """
     rw = get_global()
     if not rw:
         return "⚠️ RAM no inicializada"
@@ -311,7 +321,7 @@ def _build_merchant_profile(name: str, pair: str) -> str:
         f"• Frecuencia de cambio de precio: <b>{intel['metrics'].get('changes_24h', 0)}</b> events",
         f"• Persistencia en Top 3: <b>{intel['metrics'].get('persistence_top3_pct', 0)}%</b>",
         f"• Behavioral Fingerprint: <code>{intel['metrics'].get('fingerprint', 'N/A')}</code>",
-        f"• Behavioral Pattern Similarity: <b>{activity_score}%</b>", # Usamos activity_score como proxy de similitud para v3.0
+        f"• Behavioral Similarity (Model v3.6): <b>{intel['metrics'].get('similarity_pct', 0)}%</b>",
         "",
         "📊 <b>Muestreo Estadístico (última hora)</b>",
         f"• Puntos de datos capturados: <b>{count}</b>",

@@ -173,34 +173,51 @@ def calculate_automation_score(merchant_id: str) -> Dict[str, Any]:
         else:
             status = "BAJA"
             
-        # 4. Behavioral Fingerprinting (v3.0)
-        # Análisis de micro-comportamiento temporal y volumétrico
+        # 4. Behavioral Fingerprinting (v3.6 "Gold Standard")
+        # Análisis determinista de patrones microestructurales.
+        # LÓGICA ECONÓMICA: Los bots operan bajo parámetros fijos o pseudo-aleatorios. 
+        # Al extraer la firma conductual (mínima variancia en refresco y posicionamiento), 
+        # podemos identificar el mismo motor algorítmico incluso si el mercante cambia de cuenta.
         cur.execute(
-            "SELECT volume, timestamp FROM merchant_history WHERE merchant_id = ? AND timestamp > ? ORDER BY timestamp ASC",
+            "SELECT volume, position, timestamp FROM merchant_history WHERE merchant_id = ? AND timestamp > ? ORDER BY timestamp ASC",
             (merchant_id, day_ago)
         )
-        vol_rows = cur.fetchall()
+        history_rows = cur.fetchall()
         
         intervals = []
-        if len(vol_rows) > 1:
-            for i in range(1, len(vol_rows)):
-                try:
-                    t1 = datetime.fromisoformat(vol_rows[i-1]['timestamp'])
-                    t2 = datetime.fromisoformat(vol_rows[i]['timestamp'])
-                    diff = (t2 - t1).total_seconds()
-                    if diff < 1800: # Ignorar gaps largos de desconexión
-                        intervals.append(diff)
-                except Exception: continue
+        positions = []
+        max_trade_size = 0.0
         
-        avg_refresh = round(mean(intervals), 1) if intervals else 0
-        volumes = [r['volume'] for r in vol_rows]
-        vol_std = round(pstdev(volumes), 2) if len(volumes) > 1 else 0
+        if len(history_rows) > 0:
+            volumes = [r['volume'] for r in history_rows]
+            max_trade_size = max(volumes)
+            positions = [r['position'] for r in history_rows]
+            
+            if len(history_rows) > 1:
+                for i in range(1, len(history_rows)):
+                    try:
+                        t1 = datetime.fromisoformat(history_rows[i-1]['timestamp'])
+                        t2 = datetime.fromisoformat(history_rows[i]['timestamp'])
+                        diff = (t2 - t1).total_seconds()
+                        if 10 < diff < 1800: # Ignorar gaps y refrescos instantáneos (error)
+                            intervals.append(diff)
+                    except Exception: continue
         
-        # Generar un hash determinista simplificado basado en el patrón
-        # Formato: REFRESH_AVG | VOL_STD | CHANGES
+        avg_refresh = round(sum(intervals)/len(intervals), 1) if intervals else 300 # 5 min default
+        import numpy as np
+        median_pos = float(np.median(positions)) if positions else 10.0
+        
+        # Generar firma conductual determinista
         import hashlib
-        pattern_raw = f"{avg_refresh}|{vol_std}|{changes}"
+        pattern_raw = f"{avg_refresh}|{median_pos}|{max_trade_size}"
         fingerprint = hashlib.md5(pattern_raw.encode()).hexdigest()[:8].upper()
+
+        # Cálculo de Similitud Conductual (v3.6)
+        # Ratio de proximidad a un perfil 'Bot High Frequency' (Refresco < 60s, Posicion < 2, Volumen Estable)
+        similarity_pct = 0
+        if avg_refresh < 120: similarity_pct += 40
+        if median_pos <= 2.0: similarity_pct += 30
+        if changes > 20: similarity_pct += 30
 
         return {
             'score': round(final_score, 2),
@@ -210,8 +227,10 @@ def calculate_automation_score(merchant_id: str) -> Dict[str, Any]:
                 'persistence_top3_pct': round(p_score, 2),
                 'active_snaps_24h': total_snaps,
                 'avg_refresh_sec': avg_refresh,
-                'vol_dispersion': vol_std,
-                'fingerprint': fingerprint
+                'median_pos': median_pos,
+                'max_trade_size': max_trade_size,
+                'fingerprint': fingerprint,
+                'similarity_pct': min(100, similarity_pct)
             }
         }
         

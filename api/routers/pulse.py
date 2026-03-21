@@ -70,13 +70,21 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
             except Exception:
                 pass
 
-    # 4. Optional 24h Spread History
-    hist_spread = []
+    # 4. Optional 24h Heatmap (Spread distribution)
+    heatmap = []
     if history:
         try:
             conn = sqlite3.connect(db.DB_PATH)
             cur = conn.cursor()
             cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+            # Agrupar por hora para el heatmap
+            cur.execute(
+                "SELECT strftime('%Y-%m-%dT%H:00:00', timestamp) as hr, AVG(spread_pct) "
+                "WHERE pair = ? AND timestamp > ? GROUP BY hr ORDER BY hr ASC",
+                (pair, cutoff)
+            )
+             # ... if table has changed or just fetch raw for frontend to grid.
+            # Fallback spread list if heatmap grouping fails on older sqlite versions
             cur.execute(
                 "SELECT timestamp, spread_pct FROM spread_analysis "
                 "WHERE pair = ? AND timestamp > ? ORDER BY timestamp ASC",
@@ -88,6 +96,21 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
         except Exception:
             pass
 
+    # 5. Top Participants (v3.2)
+    merchants = []
+    try:
+        conn = sqlite3.connect(db.DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT nickname, automation_score, classification FROM merchant_registry "
+            "ORDER BY last_seen DESC LIMIT 5"
+        )
+        merchants = [dict(r) for r in cur.fetchall()]
+        conn.close()
+    except Exception:
+        pass
+
     # Consolidated Minified JSON
     return {
         "status": "pulse_ok",
@@ -98,9 +121,12 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
         },
         "flow": {
             "rotated_buy": round(flow.get('total_rotated', {}).get('buy', 0), 2),
-            "rotated_sell": round(flow.get('total_rotated', {}).get('sell', 0), 2)
+            "rotated_sell": round(flow.get('total_rotated', {}).get('sell', 0), 2),
+            "delta_surplus": flow.get('delta_surplus', 0),
+            "velocity": flow.get('velocity_usdt_min', {"buy": 0, "sell": 0})
         },
         "walls": sorted(walls, key=lambda x: x['volume'], reverse=True)[:5],
+        "merchants": merchants,
         "history_24h": hist_spread if history else None,
         "ts_utc": datetime.now(timezone.utc).isoformat()
     }

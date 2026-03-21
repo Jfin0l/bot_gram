@@ -47,6 +47,7 @@ class Snapshot:
     pair: str
     exchange: str = "binance"
     ads: List[Ad] = field(default_factory=list)
+    metadata: Dict = field(default_factory=dict)
 
 
 @dataclass
@@ -234,8 +235,13 @@ class RamWindow:
 
     def _calculate_flow_rotation(self, pair: str, current_snap: Snapshot):
         """
-        Calcula el flujo de rotación comparando con el snapshot anterior (v3.1).
-        O(N) usando diccionarios por ad_id.
+        Calcula el Flujo de Rotación de Liquidez comparando snapshots consecutivos.
+        
+        LÓGICA ECONÓMICA: 
+        Diferencia entre 'Volumen Ejecutado' (Rotación Real) y 'Desplazamiento de Posición' (Price Edit).
+        Si el anuncio reduce su volumen pero mantiene el precio estable, se asume EJECUCIÓN/CONSUMO.
+        Si el precio cambia, cualquier delta se considera un 'Reposicionamiento Táctico' y se ignora para el flujo real,
+        evitando inflar las métricas de rotación por movimientos de bots que persiguen la punta.
         """
         prev_snap = self.last_snapshots.get(pair)
         if not prev_snap:
@@ -257,16 +263,20 @@ class RamWindow:
             pos_block = (i // 10) + 1 # Bloques: 1 (1-10), 2 (11-20)...
             
             if curr_ad:
-                # Caso A: El anuncio sigue presente. Si la cantidad bajó y el precio es estable, hay rotación.
-                # Umbral de estabilidad de precio: 1.0% para ser más permisivos con el flow (v3.1.2)
-                price_stable = abs(curr_ad.price - prev_ad.price) / (prev_ad.price or 1) < 0.01
+                # Caso A: El anuncio sigue presente. 
+                # Solo contamos como rotación si el precio se mantuvo estable (Price Edit Filter)
+                # Un cambio de precio > 0.1% invalida el delta volumétrico como 'ejecución'
+                price_stable = abs(curr_ad.price - prev_ad.price) / (prev_ad.price or 1) < 0.001
                 if price_stable and curr_ad.quantity < prev_ad.quantity:
                     delta = prev_ad.quantity - curr_ad.quantity
+                elif not price_stable:
+                    # Registramos el evento de reposicionamiento si hay metadatos disponibles
+                    current_snap.metadata['price_edits'] = current_snap.metadata.get('price_edits', 0) + 1
             else:
-                # Caso B: El anuncio desapareció.
-                # Asumir FULLY_CONSUMED si el merchant sigue o el volumen era pequeño (< max_limit)
+                # Caso B: El anuncio desapareció (Consumo total o desconexión)
+                # Asumir FULLY_CONSUMED si el merchant sigue activo en el mercado en otra posición
                 merchant_still_active = prev_ad.merchant_id in merchants_in_market
-                if merchant_still_active or prev_ad.quantity <= prev_ad.max_limit:
+                if merchant_still_active:
                     delta = prev_ad.quantity
             
             if delta > 0:
@@ -277,6 +287,8 @@ class RamWindow:
                     'delta': delta,
                     'price': prev_ad.price
                 })
+                # Update Net Rotation (Surplus)
+                current_snap.metadata['delta_surplus'] = current_snap.metadata.get('delta_surplus', 0.0) + (delta if prev_ad.side == 'buy' else -delta)
 
         # 3. Poda de historial (mantener solo última hora)
         cutoff = ts - timedelta(hours=1)
@@ -285,7 +297,11 @@ class RamWindow:
 
     def get_flow_rotation(self, pair: str) -> dict:
         """
-        Agrega las métricas de rotación del historial (v3.1).
+        Genera el resumen de liquidez rotada en la última hora (v3.6).
+        
+        LÓGICA ECONÓMICA:
+        Permite medir la 'Velocidad de Escape' de la moneda (flujo de salida vs entrada).
+        El delta_surplus positivo indica una presión compradora real (consumo de anuncios SELL).
         """
         with self.lock:
             hist = list(self.flow_history.get(pair, []))
@@ -302,6 +318,9 @@ class RamWindow:
             total_rotated[side] += item['delta']
             blocks[side][item['pos_block']] += item['delta']
             
+        # Delta Surplus Real: Suma neta de rotación (Buy - Sell) en la ventana actual
+        delta_surplus = total_rotated['buy'] - total_rotated['sell']
+            
         # Métricas de velocidad
         duration_sec = 3600 # 1 hora
         if hist:
@@ -317,7 +336,8 @@ class RamWindow:
             "pair": pair,
             "total_rotated": total_rotated,
             "blocks": blocks,
-            "velocity": {side: total_rotated[side] / (duration_sec / 60) for side in ['buy', 'sell']}, # per min
+            "delta_surplus": round(delta_surplus, 2),
+            "velocity_usdt_min": {side: total_rotated[side] / (duration_sec / 60) for side in ['buy', 'sell']}, # Velocidad USDT/min
             "ratio": {side: total_rotated[side] / (exposed[side] or 1) for side in ['buy', 'sell']},
             "duration_min": duration_sec / 60
         }

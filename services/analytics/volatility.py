@@ -1,5 +1,4 @@
 from datetime import datetime, timezone, timedelta
-from statistics import mean, pstdev
 from typing import List, Optional
 
 from core.ram_window import get_global
@@ -42,52 +41,59 @@ def _get_volatility_history(pair: str, hours: int = 6) -> List[dict]:
                               sells[i].price) * 100
                         spreads.append(sp)
                 if spreads:
-                    hourly_buckets[hour_key].append(mean(spreads))
+                    hourly_buckets[hour_key].append(np.mean(spreads))
 
         # Promediar por hora
         for hour, values in hourly_buckets.items():
             if values:
                 history.append({
                     'hour': hour,
-                    'volatility': mean(values),
+                    'volatility': np.mean(values),
                     'samples': len(values)
                 })
 
     return sorted(history, key=lambda x: x['hour'])
 
 
+import numpy as np
+
 def _interpret_volatility(coef_var: float) -> dict:
-    """Interpreta el coeficiente de variación en lenguaje humano."""
+    """Interpreta el coeficiente de variación con precisión académica y Estado Térmico."""
     if coef_var is None:
         coef_var = 0.0
 
-    if coef_var < 1.0:
+    # Estado Térmico Estandarizado (Cold/Normal/Hot)
+    if coef_var < 0.8:
         return {
             'level': 'BAJA',
-            'emoji': '🟢',
-            'desc': 'Precios muy estables, baja desviación típica observada.',
-            'status': 'Consolidación de precio'
+            'emoji': '❄️',
+            'thermal': 'COLD (Frío/Estático)',
+            'desc': 'Precios en fase de acumulación o nulo movimiento.',
+            'status': 'Consolidación Estructural'
         }
     elif coef_var < 2.0:
         return {
             'level': 'MODERADA',
-            'emoji': '🟡',
-            'desc': 'Movimientos normales dentro del rango estándar.',
-            'status': 'Mercado en equilibrio'
+            'emoji': '⚖️',
+            'thermal': 'NORMAL (Equilibrado)',
+            'desc': 'Movimientos orgánicos dentro de rangos previstos.',
+            'status': 'Mercado Saludable'
         }
-    elif coef_var < 3.0:
+    elif coef_var < 4.0:
         return {
             'level': 'ALTA',
-            'emoji': '🟠',
-            'desc': 'Precios fluctuando con amplitud superior al promedio.',
-            'status': 'Alta dispersión de datos'
+            'emoji': '🔥',
+            'thermal': 'HOT (Caliente/Volátil)',
+            'desc': 'Fuerte presión competitiva y dispersión de precios.',
+            'status': 'Guerra de Precios'
         }
     else:
         return {
             'level': 'EXTREMA',
-            'emoji': '🔴',
-            'desc': 'Mercado con alta desviación y dispersión.',
-            'status': 'Incertidumbre estadística'
+            'emoji': '⚡',
+            'thermal': 'DANGER (Inestable)',
+            'desc': 'Desviación estadística fuera de parámetros normales.',
+            'status': 'Incertidumbre Algorítmica'
         }
 
 
@@ -127,10 +133,11 @@ def handle_volatility(args: List[str], pair: str = 'USDT-COP') -> str:
     lines = [
         f"📊 <b>ANÁLISIS DE VOLATILIDAD</b> ({pair})",
         "",
-        f"🌡️ <b>Nivel actual: {interp['emoji']} {interp['level']}</b>",
-        f"• Coeficiente: {coef_var:.2f} (escala 0-5+)",
-        f"• Variación precio: ± {variacion_valor:.0f} {fiat} en última hora",
-        f"• Confianza: {max(0, 100 - coef_var*10):.0f}%",
+        f"🌡️ <b>ESTADO TÉRMICO: {interp['thermal']}</b>",
+        f"• Nivel: <b>{interp['emoji']} {interp['level']}</b>",
+        f"• Coeficiente (CV): {coef_var:.2f}",
+        f"• Variación precio: ± {variacion_valor:.0f} {fiat} p/h.",
+        f"• Confianza Estadística: {max(0, 100 - coef_var*10):.0f}%",
         "",
         f"📈 <b>Tendencia últimas 6h:</b>"
     ]

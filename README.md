@@ -1,16 +1,33 @@
-# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.2
+# FastMoney Bot P2P — Terminal de Inteligencia P2P v3.5
 
-Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada para traders profesionales y agentes de IA, con soporte multi-exchange y métricas de microestructura. Especializada en **USDT-COP**, **USDT-VES**, **USDT-ARS** y **USDT-BRL**.
+Terminal analítica de alta precisión para el mercado P2P. Diseñada bajo principios académicos de microestructura de mercado, proporcionando a estudiantes y traders herramientas para la toma de decisiones basada en datos estadísticos.
 
-## ✨ Características Principales (v3.2 - ALPHA Stage)
+## 🎓 Fundamentos Metodológicos (Manual del Estudiante)
 
-- **Dashboard Web (v3.1+):** Interfaz React + Vite con visualizaciones de MPI y Volume Flow. Optimizado para VPS mediante **High-Frequency Polling** (v3.2) para máxima compatibilidad de red.
-- **Market Pulse API (v3.2):** Endpoint consolidado de altísima velocidad (<10ms) que integra MPI, Real Flow y Muros de Liquidez. Incluye un sistema de **Sincronización Inter-Proceso** para unir la RAM del worker con la API.
-- **Seguridad (ASGI Middleware):** Implementación de un `APIKeyMiddleware` puro (ASGI) que protege los endpoints sin interferir con el tráfico de alta concurrencia.
-- **Real Flow Rotation (v2.1):** Motor de análisis de flujo transaccional que detecta el consumo de liquidez mediante deltas de `surplusAmount`.
-- **Deployment Prod-Ready:** Configuración de PM2 con gestión de builds de Frontend y autoresucitación inteligente.
-- **Microestructura MPI:** Nuevo motor que calcula la agresividad de la competencia basándose en compresión de spread e intensidad de refresco.
-- **Behavioral Fingerprinting:** Identificación técnica de participantes mediante Hash basado en conducta.
+### 🧭 Market Pressure Index (MPI)
+El MPI mide la agresividad competitiva en una escala de 0 a 100 mediante la siguiente ponderación:
+- **35% Compresión de Spread (Sc):** Diferencia entre el spread actual y el promedio histórico de 30 días.
+- **25% Intensidad de Refresco (Rp):** Frecuencia de cambios de precio por parte de los 10 mejores participantes en 300 segundos.
+- **20% Desequilibrio de Liquidez (Li):** Ratio de volumen entre las puntas de compra y venta.
+- **20% Resiliencia de Profundidad (Vs):** Capacidad del mercado para absorber órdenes masivas sin deslizamiento excesivo.
+
+### 🧱 Definición de Muro de Liquidez (Liquidity Wall)
+Se considera un "Muro" a cualquier orden que cumpla con:
+- **Fórmula de Umbral:** $Volumen_{ad} > 3 \times \overline{Volumen}_{top10}$ o un volumen absoluto $> 25,000$ USDT.
+- **Clasificación:**
+    - **Orgánico (👤):** Volumen distribuido consistentemente con el perfil del mercante.
+    - **Bot-driven (🤖):** Volumen masivo que excede en 5x el promedio, indicando posible intervención algorítmica.
+
+### 🌡️ Estado Térmico (Thermal State)
+Estandarización de la temperatura del mercado para interpretación rápida:
+- **❄️ COLD:** Mercados líquidos, estables, profundos y con baja volatilidad (ideal para arbitraje lento).
+- **⚖️ NORMAL:** Condiciones estándar de mercado con equilibrio dinámico entre oferta y demanda.
+- **🔥 HOT:** Alta volatilidad, spreads comprimidos y competencia agresiva (riesgo de guerra de precios).
+
+## ✨ Comandos Académicos Destacados
+- `/market`: Análisis integral de microestructura y driver principal de precio.
+- `/volatilidad`: Cálculo de desviación típica con motor NumPy (Precisión 100%).
+- `/depth muro`: Localización técnica de muros con Merchant Fingerprinting.
 
 ## 🤖 Comandos Disponibles
 
