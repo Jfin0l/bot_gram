@@ -4,11 +4,11 @@ Terminal avanzada de análisis en tiempo real para el mercado P2P. Diseñada par
 
 ## ✨ Características Principales (v3.2 - ALPHA Stage)
 
-- **Dashboard Web (v3.1):** Interfaz React + Vite con visualizaciones de MPI y Volume Flow en tiempo real. 
-- **Market Pulse API (/api/v3/pulse):** Endpoint consolidado de altísima velocidad (<100ms) que integra MPI, Real Flow y Muros de Liquidez en un solo JSON minimizado para Dashboards web.
-- **Seguridad (API Key):** Implementación de `X-API-KEY` middleware para proteger los endpoints de inteligencia de mercado.
-- **Real Flow Rotation (v3.1):** Motor de análisis de flujo transaccional real. Calcula el consumo de liquidez mediante deltas de `surplusAmount` entre snapshots consecutivos.
-- **Deployment Optimizado:** Configuración automática de PM2 con autoresucitación por memoria (Max 1GB total) y redundancia de workers vía Uvicorn.
+- **Dashboard Web (v3.1+):** Interfaz React + Vite con visualizaciones de MPI y Volume Flow. Optimizado para VPS mediante **High-Frequency Polling** (v3.2) para máxima compatibilidad de red.
+- **Market Pulse API (v3.2):** Endpoint consolidado de altísima velocidad (<10ms) que integra MPI, Real Flow y Muros de Liquidez. Incluye un sistema de **Sincronización Inter-Proceso** para unir la RAM del worker con la API.
+- **Seguridad (ASGI Middleware):** Implementación de un `APIKeyMiddleware` puro (ASGI) que protege los endpoints sin interferir con el tráfico de alta concurrencia.
+- **Real Flow Rotation (v2.1):** Motor de análisis de flujo transaccional que detecta el consumo de liquidez mediante deltas de `surplusAmount`.
+- **Deployment Prod-Ready:** Configuración de PM2 con gestión de builds de Frontend y autoresucitación inteligente.
 - **Microestructura MPI:** Nuevo motor que calcula la agresividad de la competencia basándose en compresión de spread e intensidad de refresco.
 - **Behavioral Fingerprinting:** Identificación técnica de participantes mediante Hash basado en conducta.
 
@@ -78,19 +78,14 @@ graph TD
     FACT --> OK
 
     W[scripts/run_worker.py] --> FACT
-    W --> RAM[core/ram_window.py - 100+ Ads/Snap]
-    W --> DB[core/db.py - SQLite History]
-    
-    RAM --> AGG[core/aggregator.py]
-    AGG --> METRICS[(market_metrics_history)]
-    
+    W --> RAM[core/ram_window.py]
+    W -- "POST /internal" --> API
+
     BOT[services/telegram_bot_main.py] --> RAM
-    BOT --> DB
     
-    API[api/main.py - FastAPI] --> RAM
-    API --> PULSE[api/routers/pulse.py]
+    API[api/main.py - FastAPI] --> PULSE[api/routers/pulse.py]
     
-    DASH[frontend/ - React + Vite] <--> API
+    DASH[frontend/ - React] -- "GET /pulse (Polling)" --> API
     
     TG(User Terminal) <--> BOT
     WEB(Web Browser) <--> DASH
@@ -138,12 +133,11 @@ Asegúrate de configurar los siguientes parámetros en tu archivo `.env`:
 
 ## 📝 Memoria del Proyecto (Log de Desarrollo)
 
-### v3.1 (Actual) - Era de Microestructura & Dashboard
-- **Frontend**: Se integró un Dashboard en React + Vite con visualizaciones de MPI y Flujo de Volumen.
-- **WebSocket Gateway**: Centralización del broadcast de actualizaciones de mercado mediante `WebSocketManager`.
-- **API Security**: Implementación de middleware para validación de `X-API-KEY`.
-- **Refactor de Schemas**: Estructuración del directorio `api/schemas/` como un paquete Python para evitar conflictos de importación.
-- **Optimización de Despliegue**: Inclusión de los procesos de API y Frontend en el ecosistema de PM2.
+### v3.2 (Actual) - Estabilización VPS & Sync 
+- **Sincronización Inter-Proceso**: Implementación de un puente HTTP interno (`/pulse/internal`) para transferir estados de RAM entre el worker de ingesta y la API web en tiempo real.
+- **Refactor de Red**: Transición de WebSockets a **High-Frequency Polling** en el frontend para garantizar visibilidad a través de firewalls corporativos y NATs de VPS.
+- **Arquitectura ASGI**: Migración del middleware de seguridad a pure ASGI para evitar latencias en peticiones concurrentes.
+- **Optimización de Build**: Automatización completa del build de React dentro del ciclo de vida de `deploy.sh`.
 
 ### v3.2 (Roadmap)
 - **Multi-Exchange**: Activación de adapters para Bybit y OKX.

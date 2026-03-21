@@ -731,6 +731,28 @@ async def cmd_exc(update, context):
             await context.bot.send_message(chat_id=update.effective_chat.id, text="❌ Error: El segundo parámetro debe ser un número de días o 'admin'.")
 
 
+async def cmd_purge_autos(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Limpia TODAS las automatizaciones de la DB (Mantenimiento Admin)."""
+    if str(update.effective_chat.id) != str(OWNER_ID):
+        return
+
+    from core import user_db
+    import sqlite3
+    from services.users.autos import stop_autos, start_autos
+    
+    conn = sqlite3.connect(user_db.DB_PATH)
+    cur = conn.cursor()
+    cur.execute("DELETE FROM scheduled_tasks")
+    conn.commit()
+    conn.close()
+    
+    # Reiniciar scheduler
+    stop_autos()
+    await start_autos(context.application)
+    
+    await update.message.reply_html("🔥 <b>¡TABLA DE AUTOMATIZACIONES PURGADA!</b>\n\nTodas las tareas activas han sido eliminadas permanentemente.")
+
+
 # ==============================
 # MAIN
 # ==============================
@@ -802,6 +824,7 @@ def main():
     app.add_handler(CommandHandler("unban", cmd_unban))
     app.add_handler(CommandHandler("tier", cmd_tier))
     app.add_handler(CommandHandler("exc", cmd_exc))
+    app.add_handler(CommandHandler("purge_autos", cmd_purge_autos))
     app.add_handler(CommandHandler("config", cmd_config))
     app.add_handler(CommandHandler("moneda", cmd_config))
     app.add_handler(CommandHandler("donar", cmd_donar))

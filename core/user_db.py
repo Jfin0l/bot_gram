@@ -382,18 +382,37 @@ def set_user_tier(user_id: str, tier: str):
 # --- Automatizaciones (Scheduled Tasks) ---
 
 def add_scheduled_task(user_id: str, command: str, options: str, interval: int) -> int:
-    """Guarda una nueva tarea programada. Retorna el ID."""
+    """Guarda una nueva tarea programada. Si ya existe una igual para ese usuario, la actualiza (prevención de clones)."""
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     try:
+        # Prevención de duplicación: Buscar tarea similar activa
         cur.execute(
-            "INSERT INTO scheduled_tasks (user_id, command, options, interval_minutes, created_at) VALUES (?,?,?,?,?)",
-            (str(user_id), command.lower(), options, interval, ts)
+            "SELECT id FROM scheduled_tasks WHERE user_id = ? AND command = ? AND options = ?",
+            (str(user_id), command.lower(), options)
         )
-        last_id = cur.lastrowid
-        conn.commit()
-        return last_id
+        existing = cur.fetchone()
+        
+        if existing:
+            # Actualizar intervalo y resetear last_run
+            task_id = existing[0]
+            cur.execute(
+                "UPDATE scheduled_tasks SET interval_minutes = ?, created_at = ?, last_run = NULL WHERE id = ?",
+                (interval, ts, task_id)
+            )
+            conn.commit()
+            logger.info(f"🔄 Tarea {task_id} actualizada para {user_id} (Deduplicación activa).")
+            return task_id
+        else:
+            # Insertar nueva
+            cur.execute(
+                "INSERT INTO scheduled_tasks (user_id, command, options, interval_minutes, created_at) VALUES (?,?,?,?,?)",
+                (str(user_id), command.lower(), options, interval, ts)
+            )
+            last_id = cur.lastrowid
+            conn.commit()
+            return last_id
     finally:
         conn.close()
 
