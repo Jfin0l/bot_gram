@@ -47,6 +47,7 @@ def init_user_db():
             date TEXT NOT NULL,
             timestamp TEXT NOT NULL,
             status TEXT DEFAULT 'WAITING',
+            promoted_at TEXT,
             UNIQUE(user_id, date)
         )
         """
@@ -172,8 +173,9 @@ def get_next_in_waitlist() -> str:
         row = cur.fetchone()
         if row:
             uid = row[0]
+            pts = datetime.now(timezone.utc).isoformat()
             cur.execute(
-                "UPDATE daily_waitlist SET status = 'PROMOTED' WHERE user_id = ? AND date = ?", (uid, today))
+                "UPDATE daily_waitlist SET status = 'PROMOTED', promoted_at = ? WHERE user_id = ? AND date = ?", (pts, uid, today))
             conn.commit()
             return uid
         return None

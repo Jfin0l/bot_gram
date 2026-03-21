@@ -68,16 +68,13 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 - `/my_autos` — Lista todas tus tareas programadas con su ID único y última ejecución.
 - `/stop_auto [ID]` — Detiene permanentemente una automatización (ej: `/stop_auto 12`).
 
-### 👑 Gestión de Usuarios (Admin Only)
-- `/cso` — **Dashboard Estratégico.** Resumen de retención, escasez de cupos y diagnóstico de viabilidad comercial del bot.
-- `/tier [user_id] [PLAN]` — Cambia el nivel de privilegios y límites de un usuario.
-  - `FREE`: 1 Automatización activa.
-  - `PRO`: 3 Automatizaciones activas.
-  - `WHALE`: 10 Automatizaciones activas.
-  - `ADMIN`: 999 Automatizaciones (VIP).
-- `/exc [user_id] [dias|admin]` — Crea una excepción VIP temporal o permanente.
-  - `/exc 12345 3` (Acceso total por 3 días).
-  - `/exc 12345 admin` (Acceso total permanente).
+### 👑 GESTIÓN Y ESTRATEGIA (ADMIN/CSO)
+- `/cso` — **Dashboard Interactivo.** Navega entre Resumen, Admin y Mercado mediante botones.
+- `/cso [admin|mercado]` — Segmentación directa del reporte para toma de decisiones tácticas.
+- `/user [user_id]` — Perfil analítico de actividad, Tier y comandos frecuentes del usuario.
+- `/announce [mensaje]` — Difusión masiva de comunicados oficiales a todos los usuarios del sistema.
+- `/tier [user_id] [PLAN]` — Gestión de suscripciones y límites (FREE, PRO, WHALE, ADMIN).
+- `/exc [user_id] [dias|admin]` — Creación de excepciones VIP temporales o permanentes.
 - `/ban` / `/unban` — Gestión de lista negra para prevenir abuso de recursos.
 
 ## 🏗️ Arquitectura del Sistema

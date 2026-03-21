@@ -479,22 +479,119 @@ async def cmd_buckets(update, context):
 
 
 async def cmd_cso(update, context):
-    """Comando /cso — Reporte Estratégico P2P (Solo Admin)."""
+    """Comando /cso [admin/mercado/user] [target_id] — Reporte Estratégico (Solo Admin)."""
     if str(update.effective_chat.id) != str(OWNER_ID):
         await context.bot.send_message(chat_id=update.effective_chat.id, text="⚠️ Comando reservado para el CSO (Admin).")
         return
 
-    await context.bot.send_message(chat_id=update.effective_chat.id, text="⏳ Extrayendo métricas de uso y comportamiento...")
+    mode = context.args[0].lower() if context.args else "resumen"
+    target_id = context.args[1] if len(context.args) > 1 else None
+
+    # Si se usa /user [id], redirigimos a mode="user" y target_id = args[0]
+    if update.message.text.startswith('/user'):
+        if not context.args:
+            await update.message.reply_html("ℹ️ Uso: <code>/user [user_id]</code>")
+            return
+        mode = "user"
+        target_id = context.args[0]
+
+    from services.analytics.usage import generate_cso_report
+    await context.bot.send_message(chat_id=update.effective_chat.id, text=f"⏳ Generando reporte CSO ({mode})...")
+    
     try:
-        report = generate_cso_report()
+        report = generate_cso_report(mode, target_id)
+        
+        # Opcional: Agregar botones para cambio rápido de vista
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        keyboard = [
+            [
+                InlineKeyboardButton("📊 Resumen", callback_data="cso_resumen"),
+                InlineKeyboardButton("👑 Admin", callback_data="cso_admin")
+            ],
+            [
+                InlineKeyboardButton("📈 Mercado", callback_data="cso_mercado"),
+                InlineKeyboardButton("🏆 Top Users", callback_data="cso_user")
+            ]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
             text=report,
-            parse_mode=ParseMode.HTML
+            parse_mode=ParseMode.HTML,
+            reply_markup=reply_markup
         )
     except Exception as e:
         logger.exception(f"Error en /cso: {e}")
-        await context.bot.send_message(chat_id=update.effective_chat.id, text=f"❌ Error generando reporte: {e}")
+        await context.bot.send_message(chat_id=update.effective_chat.id, text=f"❌ Error: {e}")
+
+
+async def cmd_announce(update, context):
+    """Envía un mensaje a todos los usuarios que han usado el bot (Solo Admin)."""
+    if str(update.effective_chat.id) != str(OWNER_ID):
+        return
+
+    if not context.args:
+        await update.message.reply_html("ℹ️ Uso: <code>/announce [mensaje]</code>")
+        return
+
+    msg_text = " ".join(context.args)
+    full_msg = f"📣 <b>COMUNICADO OFICIAL FASTMONEY Bot</b>\n\n{msg_text}"
+    
+    import sqlite3
+    from core.user_db import DB_PATH
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute("SELECT DISTINCT user_id FROM bot_usage_logs")
+    users = [r[0] for r in cur.fetchall()]
+    conn.close()
+
+    await update.message.reply_text(f"🚀 Iniciando difusión a {len(users)} usuarios...")
+    
+    success = 0
+    fail = 0
+    for uid in users:
+        try:
+            await context.bot.send_message(chat_id=int(uid), text=full_msg, parse_mode=ParseMode.HTML)
+            success += 1
+            await asyncio.sleep(0.05) # Rate limit para Telegram
+        except:
+            fail += 1
+    
+    await update.message.reply_text(f"✅ Difusión completada.\nÉxito: {success}\nFallidos: {fail} (Posiblemente bloquearon al bot).")
+
+
+async def cb_cso_switch(update, context):
+    """Maneja el cambio de vista en el reporte CSO vía botones."""
+    query = update.callback_query
+    await query.answer()
+    
+    mode = query.data.replace("cso_", "")
+    from services.analytics.usage import generate_cso_report
+    
+    try:
+        report = generate_cso_report(mode)
+        
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        keyboard = [
+            [
+                InlineKeyboardButton("📊 Resumen", callback_data="cso_resumen"),
+                InlineKeyboardButton("👑 Admin", callback_data="cso_admin")
+            ],
+            [
+                InlineKeyboardButton("📈 Mercado", callback_data="cso_mercado"),
+                InlineKeyboardButton("🏆 Top Users", callback_data="cso_user")
+            ]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+
+        await query.edit_message_text(
+            text=report,
+            parse_mode=ParseMode.HTML,
+            reply_markup=reply_markup
+        )
+    except Exception as e:
+        logger.error(f"Error en cb_cso_switch: {e}")
 
 
 async def cmd_ban(update, context):
@@ -820,6 +917,8 @@ def main():
     app.add_handler(CommandHandler("auto_off", cmd_auto_off))
     app.add_handler(CommandHandler("BUCKETS", cmd_buckets))
     app.add_handler(CommandHandler("cso", cmd_cso))
+    app.add_handler(CommandHandler("user", cmd_cso))
+    app.add_handler(CommandHandler("announce", cmd_announce))
     app.add_handler(CommandHandler("ban", cmd_ban))
     app.add_handler(CommandHandler("unban", cmd_unban))
     app.add_handler(CommandHandler("tier", cmd_tier))
@@ -831,6 +930,7 @@ def main():
     app.add_handler(CommandHandler("planes", cmd_planes))
 
     app.add_handler(CallbackQueryHandler(cmd_config, pattern="^config_main$"))
+    app.add_handler(CallbackQueryHandler(cb_cso_switch, pattern="^cso_"))
     app.add_handler(CallbackQueryHandler(handle_callback_premium, pattern="^[p|d]_"))
     app.add_handler(CallbackQueryHandler(cb_exchange, pattern="^ex_"))
     app.add_handler(CallbackQueryHandler(cb_currency, pattern="^curr_"))
