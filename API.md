@@ -1,34 +1,56 @@
-# FastMoney API Reference (v3.5)
+# FastMoney API Reference (v4.0)
 
-Este documento detalla los endpoints REST y WebSockets para la comunicación con FastMoney Bot P2P.
+Este documento detalla los endpoints REST, WebSockets y las herramientas MCP para la comunicación con FastMoney Bot P2P.
 
 ## 🔑 Autenticación (API Key)
 
-Todos los endpoints requieren el header `x-api-key: TU_CLAVE_AQUI`. De lo contrario, se devolverá un `403 Forbidden`.
+Todos los endpoints (excepto los públicos en `/v1/ws`) requieren el header `x-api-key: TU_CLAVE_AQUI`. De lo contrario, se devolverá un `403 Forbidden`.
 
 ---
 
-## 🧭 Real-time Heartbeat (Pulse API)
+## 🧭 Intelligence Interface (v3 Pulse)
 
 ### `GET /api/v3/pulse`
-**Función:** Endpoint consolidado de inteligencia de mercado en tiempo real (<100ms).
+**Función:** Heartbeat consolidado de inteligencia P2P diseñado para ser consumido por IAs (LLMs/Agentes).
 
-*   **Query Params:**
-    *   `pair`: El par de mercado (default: `USDT-COP`).
-    *   `history`: (Booleano) Si se desea incluir el mapa de calor de spread de 24h.
+*   **Esquema de Respuesta (Semántica):**
+    *   `description`: Resumen del propósito del endpoint.
+    *   `mpi`: Objeto con `score` (0-100) y `state` (Fase de mercado).
+    *   `flow`: Métricas de rotación real. incluye `velocity` (USDT/min).
+    *   `context_hint`: Pistas de interpretación para el Agente (ej. "Designed for MCP").
 *   **Ejemplo `curl`:**
     ```bash
-    curl -H "x-api-key: my_secure_key" "http://localhost:8000/api/v3/pulse?pair=USDT-COP&history=true"
+    curl -H "x-api-key: your_key" "http://localhost:8000/api/v3/pulse?pair=USDT-COP"
     ```
-*   **Response (Minified):**
-    ```json
-    {
-      "status": "pulse_ok",
-      "mpi": { "score": 85, "state": "GUERRA DE PRECIOS" },
-      "flow": { "rotated_buy": 12500.5, "delta_surplus": 5000.0, "velocity": {"buy": 208, "sell": 125} },
-      "walls": [ { "side": "sell", "price": 3950, "volume": 120000 } ]
-    }
-    ```
+
+---
+
+## 🔬 Analytical Models & System (v3)
+
+### `GET /api/v3/analytics/regime`
+**Función:** Exposición cruda de los componentes del MPI. Ideal para científicos de datos y modelos externos.
+*   **Campos Clave:** `compression_sc`, `refresh_rp`, `liquid_imbalance_li`, `depth_resilience_vs`.
+*   **Lógica:** Valores normalizados (0-1) que definen el régimen competitivo.
+
+### `GET /api/v3/system/pulse-meta`
+**Función:** Telemetría de rendimiento y salud operativa.
+*   **Uso:** Monitoreo humano o para agentes supervisores que verifican la integridad del scraper.
+
+---
+
+## 🤖 Model Context Protocol (MCP) Server
+
+A partir de la **v4.0**, FastMoney expone herramientas directas para agentes como **Claude**, **ChatGPT** o **AutoGPT** a través del protocolo MCP.
+
+### Herramientas Disponibles (`mcp_server.py`):
+1.  `get_market_pulse(pair)`: Estado resumido de microestructura.
+2.  `get_analytics_regime(pair)`: Componentes de presión crudos.
+3.  `get_system_health()`: Sanidad del worker y red.
+
+### Cómo conectar un Agente:
+1. Instalar dependencias: `pip install mcp`
+2. Configurar el agente para ejecutar: `python mcp_server.py`
+3. El agente podrá invocar estas herramientas para tomar decisiones financieras.
 
 ---
 

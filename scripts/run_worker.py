@@ -47,6 +47,7 @@ def _ingest_loop(window: ram_window.RamWindow, stop_event: threading.Event, inte
                         window.append_snapshot(pair, ads, exchange=ex_name)
                     except Exception as e:
                         logger.error(f"Error ingestando {pair} desde {ex_name}: {e}")
+                        window.report_error(pair, str(e))
                         
         except Exception as e:
             logger.exception("Error en ingest loop: %s", e)

@@ -38,10 +38,12 @@ app.add_middleware(
 app.add_middleware(APIKeyMiddleware)
 
 # Los routers
-from api.routers import payments, market_intel, pulse
+from api.routers import payments, market_intel, pulse, system, analytics
 app.include_router(payments.router, tags=["payments"])
-app.include_router(market_intel.router, tags=["intelligence"])
-app.include_router(pulse.router, tags=["heartbeat"])
+app.include_router(market_intel.router, tags=["intelligence/v1"])
+app.include_router(pulse.router, tags=["intelligence/v3"])
+app.include_router(system.router, tags=["system"])
+app.include_router(analytics.router, tags=["analytics"])
 
 # 5. Servir Frontend como estático (v3.1 Production Ready)
 from fastapi.staticfiles import StaticFiles

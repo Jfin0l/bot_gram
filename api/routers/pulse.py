@@ -111,22 +111,26 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
     except Exception:
         pass
 
-    # Consolidated Minified JSON
+    # Consolidated Minified JSON con Semántica para Agentes
     return {
         "status": "pulse_ok",
+        "description": "Heartbeat consolidado de inteligencia P2P FastMoney.",
         "pair": pair,
         "mpi": {
             "score": mpi_data.get('mpi', 0),
-            "state": mpi_data.get('state', 'N/D')
+            "state": mpi_data.get('state', 'N/D'),
+            "label": "Market Pressure Index (0-100)"
         },
         "flow": {
             "rotated_buy": round(flow.get('total_rotated', {}).get('buy', 0), 2),
             "rotated_sell": round(flow.get('total_rotated', {}).get('sell', 0), 2),
             "delta_surplus": flow.get('delta_surplus', 0),
-            "velocity": flow.get('velocity_usdt_min', {"buy": 0, "sell": 0})
+            "velocity": flow.get('velocity_usdt_min', {"buy": 0, "sell": 0}),
+            "hint": "Rotated Buy represents USDT flow entering by consuming SELL ads."
         },
         "walls": sorted(walls, key=lambda x: x['volume'], reverse=True)[:5],
         "merchants": merchants,
         "history_24h": hist_spread if history else None,
-        "ts_utc": datetime.now(timezone.utc).isoformat()
+        "ts_utc": datetime.now(timezone.utc).isoformat(),
+        "context_hint": "Designed for MCP Agents and Finance LLMs."
     }

@@ -35,23 +35,45 @@ class APIKeyMiddleware:
             api_key = headers.get(b"x-api-key", b"").decode("utf-8")
             internal_key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
             
-            if not api_key or api_key != internal_key:
-                if scope["type"] == "http":
-                    response = json.dumps({"detail": "Unauthorized access"}).encode("utf-8")
-                    await send({
-                        "type": "http.response.start",
-                        "status": 403,
-                        "headers": [
-                            (b"content-type", b"application/json"),
-                            (b"content-length", str(len(response)).encode("utf-8"))
-                        ],
-                    })
-                    await send({
-                        "type": "http.response.body",
-                        "body": response,
-                    })
-                elif scope["type"] == "websocket":
-                    await send({"type": "websocket.close", "code": 1008})
-                return
-        
+            if not api_key:
+                return await self._unauthorized(send)
+                
+            # 1. Validación de Key
+            if api_key != internal_key:
+                # 2. Rate Limiting (v3.7 Security Suite)
+                import time
+                now = time.time()
+                limit_data = _RATE_LIMITS.setdefault(api_key, {"count": 0, "reset": now + 60})
+                
+                if now > limit_data["reset"]:
+                    limit_data["count"] = 0
+                    limit_data["reset"] = now + 60
+                
+                limit_data["count"] += 1
+                if limit_data["count"] > 30: # 30 Req/Min para usuarios externos
+                    return await self._rate_limited_response(send)
+                    
+            if api_key != internal_key and api_key not in ["VALID_PRO_KEY"]: # Placeholder para validación real en DB
+                 # Por ahora solo permitimos internal_key en alpha
+                 if api_key != internal_key:
+                    return await self._unauthorized(send)
+
         await self.app(scope, receive, send)
+
+    async def _unauthorized(self, send):
+        response = json.dumps({"detail": "Unauthorized access", "help": "Check x-api-key header"}).encode("utf-8")
+        await send({
+            "type": "http.response.start", "status": 403,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(response)).encode("utf-8"))],
+        })
+        await send({"type": "http.response.body", "body": response})
+
+    async def _rate_limited_response(self, send):
+        response = json.dumps({"detail": "Rate limit exceeded", "limit": "30 req/min"}).encode("utf-8")
+        await send({
+            "type": "http.response.start", "status": 429,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(response)).encode("utf-8"))],
+        })
+        await send({"type": "http.response.body", "body": response})
+
+_RATE_LIMITS = {} # Key -> {count, reset}

@@ -110,7 +110,22 @@ class RamWindow:
         self.last_snapshots: Dict[str, Snapshot] = {}
         self.flow_history: Dict[str, deque] = {} # pair -> deque of (ts, side, pos_block, delta)
 
+        # v3.7 Telemetría de Sistema (Manual de Agentes)
+        self.performance_stats = {
+            "total_scrapes": 0,
+            "failed_scrapes": 0,
+            "last_error": None,
+            "start_time": datetime.now(timezone.utc).isoformat()
+        }
+
     def append_snapshot(self, pair: str, ads: List[dict], timestamp: Optional[datetime] = None, **kwargs):
+        """
+        Ingesta un nuevo snapshot de anuncios y recalcula métricas de rotación.
+        LÓGICA ECONÓMICA: La rapidez de ingesta define la resolución del modelo de microestructura.
+        """
+        # Track Performance
+        self.performance_stats["total_scrapes"] += 1
+        
         ts = timestamp or datetime.now(timezone.utc)
         ad_objs = []
         for a in ads:
@@ -197,6 +212,12 @@ class RamWindow:
         except Exception:
             # defensive: do not let detector failures bubble up
             traceback.print_exc()
+
+    def report_error(self, pair: str, error_msg: str):
+        """Registra fallos en la ingesta para telemetría del sistema."""
+        self.performance_stats["failed_scrapes"] += 1
+        self.performance_stats["last_error"] = f"[{pair}] {error_msg}"
+        logger.error(f"Worker Error: {error_msg}")
 
     def _observe_liquidity_walls(self, pair: str, snap: Snapshot):
         """
