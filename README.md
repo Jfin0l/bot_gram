@@ -29,6 +29,14 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 - `/volatilidad`: Cálculo de desviación típica con motor NumPy (Precisión 100%).
 - `/depth muro`: Localización técnica de muros con Merchant Fingerprinting.
 
+## 🛠️ Documentación para Desarrolladores (Technical Suite)
+
+Para profundizar en el funcionamiento interno y la integración de terceros, consulte los siguientes documentos técnicos especializados:
+
+*   📘 **[Arquitectura de Sistema](ARCHITECTURE.md):** Detalles sobre el modelo de multiprocesamiento, gestión de RAM (1GB) y el puente de datos en tiempo real.
+*   📡 **[Referencia de API](API.md):** Documentación completa de los endpoints REST y WebSockets para el Dashboard Web.
+*   🚀 **[Guía de Despliegue](deploy.sh):** Script de automatización para puesta en producción mediante PM2 y Gunicorn.
+
 ## 🤖 Comandos Disponibles
 
 ### 🛠️ Configuración y Mercado
