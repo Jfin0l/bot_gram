@@ -7,8 +7,8 @@ from typing import Optional
 mcp = FastMCP("FastMoney Intelligence")
 
 # Configuración Interna
-API_BASE_URL = "http://127.0.0.1:8000"
-INTERNAL_KEY = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
+API_BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:8000")
+INTERNAL_KEY = os.getenv("API_KEY") or os.getenv("INTERNAL_API_KEY") or "fastmoney_dashboard_v3"
 HEADERS = {"x-api-key": INTERNAL_KEY}
 
 @mcp.tool()
