@@ -90,6 +90,17 @@ def init_user_db():
         """
     )
 
+    # Bloque de Migraciones (Agregar columnas a tablas existentes)
+    try:
+        cur.execute("ALTER TABLE daily_waitlist ADD COLUMN promoted_at TEXT")
+    except sqlite3.OperationalError:
+        pass  # La columna ya existe
+
+    try:
+        cur.execute("ALTER TABLE user_preferences ADD COLUMN tier TEXT DEFAULT 'FREE'")
+    except sqlite3.OperationalError:
+        pass
+
     conn.commit()
     conn.close()
 

@@ -69,13 +69,16 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 - `/stop_auto [ID]` — Detiene permanentemente una automatización (ej: `/stop_auto 12`).
 
 ### 👑 GESTIÓN Y ESTRATEGIA (ADMIN/CSO)
-- `/cso` — **Dashboard Interactivo.** Navega entre Resumen, Admin y Mercado mediante botones.
-- `/cso [admin|mercado]` — Segmentación directa del reporte para toma de decisiones tácticas.
-- `/user [user_id]` — Perfil analítico de actividad, Tier y comandos frecuentes del usuario.
-- `/announce [mensaje]` — Difusión masiva de comunicados oficiales a todos los usuarios del sistema.
-- `/tier [user_id] [PLAN]` — Gestión de suscripciones y límites (FREE, PRO, WHALE, ADMIN).
-- `/exc [user_id] [dias|admin]` — Creación de excepciones VIP temporales o permanentes.
-- `/ban` / `/unban` — Gestión de lista negra para prevenir abuso de recursos.
+- `/cso` — **Consola de Inteligencia.** Dashboard interactivo con botones para navegar entre:
+    - **Resumen:** Estado semanal de retención y volumen de usuarios únicos.
+    - **Admin:** Métricas de monetización (Target PRO), tasa de error y latencia de la Waitlist.
+    - **Mercado:** Exchanges más consultados y hotspots de comandos.
+- `/user` — **Ranking de Actividad.** Genera un Top 10 de usuarios más activos para identificar clientes potenciales o abusadores.
+- `/user [user_id]` — **Perfil Analítico Individual.** Auditoría de Tier, comandos frecuentes y actividad en los últimos 7 días.
+- `/announce [mensaje]` — **Difusión Global.** Envío masivo de notificaciones oficiales a toda la base de usuarios.
+- `/tier [user_id] [PLAN]` — Gestión de niveles de suscripción y límites (`FREE`, `PRO`, `WHALE`, `ADMIN`).
+- `/exc [user_id] [dias|admin]` — Creación de excepciones VIP temporales o permanentes con bypass de límites.
+- `/ban` / `/unban` — Gestión de lista negra para control total del ecosistema.
 
 ## 🏗️ Arquitectura del Sistema
 
