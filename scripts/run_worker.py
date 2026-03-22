@@ -76,10 +76,33 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
             import requests, os
             from datetime import datetime, timezone
             from services.analytics.microstructure import calculate_mpi
+            from statistics import mean, stdev
             
             mpi_data = calculate_mpi(pair)
             flow = _window.get_flow_rotation(pair) or {}
             
+            # Calcular Muros de Liquidez (v3.2 Sync)
+            walls = []
+            try:
+                dq = _window.pair_index.get(pair)
+                if dq:
+                    snap = dq[-1]
+                    for side in ['buy', 'sell']:
+                        v_list = [a.quantity for a in snap.ads if a.side == side]
+                        if len(v_list) > 2:
+                            m = mean(v_list)
+                            s = stdev(v_list)
+                            for ad in snap.ads:
+                                if ad.side == side and ad.quantity > (m + 2.5 * s) and ad.quantity > 30000:
+                                    walls.append({
+                                        "side": side,
+                                        "price": ad.price,
+                                        "volume": ad.quantity,
+                                        "merchant": ad.merchant[:8]
+                                    })
+            except Exception as e:
+                logger.warning(f"Error calculando muros en worker: {e}")
+
             summary = {
                 "status": "pulse_ok",
                 "type": "market_update",
@@ -88,16 +111,13 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
                     "score": mpi_data.get('mpi', 0),
                     "state": mpi_data.get('state', 'N/D')
                 },
-                "flow": {
-                    "rotated_buy": round(flow.get('total_rotated', {}).get('buy', 0), 2),
-                    "rotated_sell": round(flow.get('total_rotated', {}).get('sell', 0), 2),
-                    "delta_surplus": round(flow.get('delta_surplus', 0), 2)
-                },
+                "flow": flow, # Enviamos el dict completo de RamWindow
                 "volume_flow": { # Frontend Dashboard Legacy compat
                     "buy_pressure": round(flow.get('total_rotated', {}).get('buy', 0), 2),
                     "sell_pressure": round(flow.get('total_rotated', {}).get('sell', 0), 2),
                     "delta_surplus": round(flow.get('delta_surplus', 0), 2)
                 },
+                "walls": sorted(walls, key=lambda x: x['volume'], reverse=True)[:5],
                 "ts_utc": datetime.now(timezone.utc).isoformat(),
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }

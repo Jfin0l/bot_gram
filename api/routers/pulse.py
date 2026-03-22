@@ -37,39 +37,61 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
 
     # 1. MPI & Market State (Calculado o desde cache si fallara RAM)
     mpi_data = calculate_mpi(pair)
-    if not mpi_data.get('mpi') and cached.get('mpi'):
-        # Fallback a los datos que el worker ya Calculó e inyectó
-        mpi_data = cached.get('mpi')
+    # Si el MPI calculado localmente es 0 (posible RAM vacía), intentamos usar el cache del worker
+    if mpi_data.get('mpi', 0) == 0 and cached.get('mpi'):
+        # Adaptar cache que viene como {score, state} al formato {mpi, state} si es necesario
+        c_mpi = cached.get('mpi')
+        mpi_data = {
+            'mpi': c_mpi.get('score', 0),
+            'state': c_mpi.get('state', 'N/D')
+        }
     
     # 2. Real Flow Rotation
     flow = rw.get_flow_rotation(pair) or {}
-    if not flow.get('total_rotated') and cached.get('flow'):
-        flow = cached.get('flow')
+    # Priorizar cache si RAM local no tiene datos históricos de flujo (frecuente en arquitectura distribuida)
+    if (not flow or not flow.get('total_rotated')) and cached.get('flow'):
+        c_flow = cached.get('flow')
+        # Si el cache ya viene con el formato final simplificado, lo adaptamos al esperado por el constructor de respuesta
+        if 'rotated_buy' in c_flow and 'total_rotated' not in c_flow:
+            flow = {
+                'total_rotated': {
+                    'buy': c_flow.get('rotated_buy', 0),
+                    'sell': c_flow.get('rotated_sell', 0)
+                },
+                'delta_surplus': c_flow.get('delta_surplus', 0),
+                'velocity_usdt_min': c_flow.get('velocity', {'buy':0, 'sell':0})
+            }
+        else:
+            flow = c_flow
     
     # 3. Liquidity Walls (Anomalias en RAM)
-    # Buscamos anuncios con volumen > 3 STDEV o > 50k que actúen como muro
     walls = []
-    with rw.lock:
-        dq = rw.pair_index.get(pair)
-        if dq:
-            snap = dq[-1]
-            try:
-                from statistics import mean, stdev
-                for side in ['buy', 'sell']:
-                    v_list = [a.quantity for a in snap.ads if a.side == side]
-                    if len(v_list) > 2:
-                        m = mean(v_list)
-                        s = stdev(v_list)
-                        for ad in snap.ads:
-                            if ad.side == side and ad.quantity > (m + 2.5 * s):
-                                walls.append({
-                                    "side": side,
-                                    "price": ad.price,
-                                    "volume": ad.quantity,
-                                    "merchant": ad.merchant[:8]
-                                })
-            except Exception:
-                pass
+    # Usar cache del worker por defecto
+    if cached.get('walls'):
+        walls = cached.get('walls')
+    else:
+        # Fallback a RAM local (solo si hay datos)
+        with rw.lock:
+            dq = rw.pair_index.get(pair)
+            if dq:
+                snap = dq[-1]
+                try:
+                    from statistics import mean, stdev
+                    for side in ['buy', 'sell']:
+                        v_list = [a.quantity for a in snap.ads if a.side == side]
+                        if len(v_list) > 2:
+                            m = mean(v_list)
+                            s = stdev(v_list)
+                            for ad in snap.ads:
+                                if ad.side == side and ad.quantity > (m + 2.5 * s):
+                                    walls.append({
+                                        "side": side,
+                                        "price": ad.price,
+                                        "volume": ad.quantity,
+                                        "merchant": ad.merchant[:8]
+                                    })
+                except Exception:
+                    pass
 
     # 4. Optional 24h Heatmap (Spread distribution)
     heatmap = []
