@@ -8,12 +8,19 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP') {
 
   const getMockData = useCallback(() => {
     return {
-      mpi: { score: Math.floor(Math.random() * 100), state: 'MOCK DATA' },
+      mpi: { score: 75.5, state: 'BULLISH_STABILITY' },
       volume_flow: {
-        buy_pressure: Math.random() * 10000,
-        sell_pressure: Math.random() * 10000,
-        delta_surplus: (Math.random() * 2000) - 1000,
+        buy_pressure: 85420.5,
+        sell_pressure: 42310.2,
+        delta_surplus: 43110.3,
       },
+      walls: [
+        { side: 'sell', price: 4250.5, volume: 15400, merchant: 'Wall_Hunter_01' },
+      ],
+      merchants: [
+        { name: 'AlphaTrader', score: 95, class: 'BOT' },
+        { name: 'Merchant_XP', score: 12, class: 'HUMAN' }
+      ],
       timestamp: new Date().toISOString(),
       is_mock: true
     };
@@ -43,14 +50,16 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP') {
         
         if (isMounted) {
           // Adaptar el formato de la API al formato esperado por el frontend v3.1 original
+          // Adaptar el formato de la API v3.2 consolidada al frontend
           const adaptedData = {
-              mpi: json.mpi?.score ?? 0,
-              state: json.mpi?.state,
+              mpi: json.mpi, // Mantenemos el objeto {score, state}
               volume_flow: {
                   buy_pressure: json.flow?.rotated_buy ?? 0,
                   sell_pressure: json.flow?.rotated_sell ?? 0,
                   delta_surplus: json.flow?.delta_surplus ?? 0
               },
+              walls: json.walls || [],
+              merchants: json.merchants || [],
               timestamp: json.ts_utc
           };
           setData(adaptedData);

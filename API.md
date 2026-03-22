@@ -40,17 +40,53 @@ Todos los endpoints (excepto los públicos en `/v1/ws`) requieren el header `x-a
 
 ## 🤖 Model Context Protocol (MCP) Server
 
-A partir de la **v4.0**, FastMoney expone herramientas directas para agentes como **Claude**, **ChatGPT** o **AutoGPT** a través del protocolo MCP.
+A partir de la **v4.0**, FastMoney expone herramientas directas para agentes como **Claude**, **ChatGPT** o **AutoGPT** a través del protocolo MCP. Esto permite que la IA consulte el mercado en tiempo real sin necesidad de programar llamadas HTTP manuales.
 
-### Herramientas Disponibles (`mcp_server.py`):
-1.  `get_market_pulse(pair)`: Estado resumido de microestructura.
-2.  `get_analytics_regime(pair)`: Componentes de presión crudos.
-3.  `get_system_health()`: Sanidad del worker y red.
+### Especificación de Herramientas (`mcp_server.py`):
 
-### Cómo conectar un Agente:
-1. Instalar dependencias: `pip install mcp`
-2. Configurar el agente para ejecutar: `python mcp_server.py`
-3. El agente podrá invocar estas herramientas para tomar decisiones financieras.
+#### 📊 `get_market_pulse(pair)`
+*   **Descripción:** Heartbeat resumido de la microestructura del par solicitado.
+*   **Parámetros:** `pair` (string, ej: `"USDT-COP"`, `"USDT-VES"`).
+*   **Información Retornada:**
+    *   **MPI (Market Pressure Index):** Score numérico (0-100) y etiqueta descriptiva (CODL, NORMAL, HOT, GUERRA DE PRECIOS).
+    *   **Rotación de Flujo:** Velocidad de compra efectiva detectada en USDT/min.
+    *   **Delta Surplus:** Excedente neto de liquidez en el libro de órdenes.
+    *   **Liquidity Walls:** Conteo de muros de liquidez detectados según el umbral institucional.
+
+#### 🔬 `get_analytics_regime(pair)`
+*   **Descripción:** Desglose forense de los 4 pilares del MPI. Ideal para análisis de competitividad profunda.
+*   **Parámetros:** `pair` (string).
+*   **Métricas Técnicas:**
+    *   **Sc (Compresión):** Desviación del spread respecto a la media móvil.
+    *   **Rp (Refresco):** Frecuencia de actualización de precios por los top 10 merchants.
+    *   **Li (Desequilibrio):** Ratio de presión entre puntas de compra y venta.
+    *   **Vs (Resiliencia):** Capacidad de absorción de profundidad sin slippage.
+
+#### 🌡️ `get_system_health()`
+*   **Descripción:** Monitor de integridad operativa del ecosistema FastMoney.
+*   **Información Retornada:**
+    *   **Status:** Estado global (`healthy` / `degraded`).
+    *   **Telemetry:** Tasa de éxito de los ciclos de scrap y promedio de ejecuciones por hora.
+    *   **Error Log:** Reporte del último fallo crítico detectado por el supervisor.
+
+### Configuración del Servidor MCP:
+
+Para integrar estas herramientas en un cliente MCP (ej: Claude Desktop), utiliza la siguiente estructura en tu archivo de configuración:
+
+```json
+{
+  "mcpServers": {
+    "fastmoney-analyzer": {
+      "command": "/ruta/al/.venv/bin/python3",
+      "args": ["/ruta/al/proyecto/mcp_server.py"],
+      "env": {
+        "API_KEY": "TU_CLAVE_API",
+        "BASE_URL": "http://TU_IP_SERVIDOR:8000"
+      }
+    }
+  }
+}
+```
 
 ---
 

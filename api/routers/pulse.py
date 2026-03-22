@@ -32,18 +32,19 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
     """
     rw = get_global()
     
-    # Priorizar datos en caliente enviados desde el worker bot_gram
-    cached = _LATEST_PULSE.get(pair)
-    if cached and not history:
-        # Re-formatear al formato pulse si es necesario, o devolver raw
-        # Para compatibilidad con el dashboard `MarketGauge` y `VolumeFlow` usamos el JSON del worker:
-        return cached
+    # 0. Base de datos caliente pushada por el worker
+    cached = _LATEST_PULSE.get(pair, {})
 
-    # 1. MPI & Market State
+    # 1. MPI & Market State (Calculado o desde cache si fallara RAM)
     mpi_data = calculate_mpi(pair)
+    if not mpi_data.get('mpi') and cached.get('mpi'):
+        # Fallback a los datos que el worker ya Calculó e inyectó
+        mpi_data = cached.get('mpi')
     
     # 2. Real Flow Rotation
     flow = rw.get_flow_rotation(pair) or {}
+    if not flow.get('total_rotated') and cached.get('flow'):
+        flow = cached.get('flow')
     
     # 3. Liquidity Walls (Anomalias en RAM)
     # Buscamos anuncios con volumen > 3 STDEV o > 50k que actúen como muro

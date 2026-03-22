@@ -22,12 +22,26 @@ async def get_market_pulse(pair: str = "USDT-COP") -> str:
             r = await client.get(f"{API_BASE_URL}/api/v3/pulse", params={"pair": pair}, headers=HEADERS)
             r.raise_for_status()
             data = r.json()
+            
+            # Extraer MPI con fallbacks
+            mpi = data.get('mpi', {})
+            score = mpi.get('score', 'N/A')
+            state = mpi.get('state', 'Desconocido')
+            
+            # Extraer Flow con fallbacks
+            flow = data.get('flow', {})
+            rotated_buy = flow.get('rotated_buy') or flow.get('velocity', {}).get('buy', 0)
+            delta_surplus = flow.get('delta_surplus', 0)
+            
+            # Extraer Muros
+            walls = data.get('walls', [])
+            
             return (
                 f"📊 ESTADO DEL MERCADO ({pair})\n"
-                f"- MPI: {data['mpi']['score']} ({data['mpi']['state']})\n"
-                f"- Flujo Compra (USDT/min): {data['flow']['velocity']['buy']}\n"
-                f"- Excedente (Surplus): {data['flow']['delta_surplus']} USDT\n"
-                f"- Muros principales: {len(data['walls'])} detectados."
+                f"- MPI: {score} ({state})\n"
+                f"- Flujo Compra (Rotación): {rotated_buy} USDT/min\n"
+                f"- Excedente (Surplus): {delta_surplus} USDT\n"
+                f"- Muros principales: {len(walls)} detectados."
             )
         except Exception as e:
             return f"Error consultando Pulse: {str(e)}"
@@ -43,14 +57,21 @@ async def get_analytics_regime(pair: str = "USDT-COP") -> str:
             r = await client.get(f"{API_BASE_URL}/api/v3/analytics/regime", params={"pair": pair}, headers=HEADERS)
             r.raise_for_status()
             data = r.json()
-            comp = data['components']
+            comp = data.get('components', {})
+            
+            if not comp:
+                return f"🧭 RÉGIMEN ANALÍTICO ({pair})\n- Estado: {data.get('regime', 'Sin datos')}\n- Nota: Componentes no disponibles en este momento."
+            
+            def get_val(key):
+                return comp.get(key, {}).get('value', 0.0)
+
             return (
                 f"🧭 RÉGIMEN ANALÍTICO ({pair})\n"
-                f"- Fase: {data['regime']}\n"
-                f"- Compresión Spread: {comp['compression_sc']['value']:.2f}\n"
-                f"- Intensidad Refresco: {comp['refresh_rp']['value']:.2f}\n"
-                f"- Desequilibrio Liq: {comp['liquid_imbalance_li']['value']:.2f}\n"
-                f"- Resiliencia Prof: {comp['depth_resilience_vs']['value']:.2f}"
+                f"- Fase: {data.get('regime', 'N/A')}\n"
+                f"- Compresión Spread: {get_val('compression_sc'):.2f}\n"
+                f"- Intensidad Refresco: {get_val('refresh_rp'):.2f}\n"
+                f"- Desequilibrio Liq: {get_val('liquid_imbalance_li'):.2f}\n"
+                f"- Resiliencia Prof: {get_val('depth_resilience_vs'):.2f}"
             )
         except Exception as e:
             return f"Error consultando Régimen: {str(e)}"
@@ -66,14 +87,14 @@ async def get_system_health() -> str:
             r = await client.get(f"{API_BASE_URL}/api/v3/system/pulse-meta", headers=HEADERS)
             r.raise_for_status()
             data = r.json()
-            tel = data['telemetry']
+            tel = data.get('telemetry', {})
             return (
                 f"🌡️ SALUD DEL SISTEMA\n"
-                f"- Status: {data['status']}\n"
-                f"- Tasa de Éxito: {tel['success_rate']}%\n"
-                f"- Scrapes Totales: {tel['total_scrapes']}\n"
-                f"- Scrapes/Hora: {tel['scrapes_per_hour_avg']}\n"
-                f"- Último Error: {tel['last_error'] or 'Ninguno'}"
+                f"- Status: {data.get('status', 'N/A')}\n"
+                f"- Tasa de Éxito: {tel.get('success_rate', 0)}%\n"
+                f"- Scrapes Totales: {tel.get('total_scrapes', 0)}\n"
+                f"- Scrapes/Hora: {tel.get('scrapes_per_hour_avg', 0)}\n"
+                f"- Último Error: {tel.get('last_error') or 'Ninguno'}"
             )
         except Exception as e:
             return f"Error consultando Salud: {str(e)}"
