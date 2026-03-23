@@ -96,15 +96,48 @@ async def cmd_start(update, context):
     if str(update.effective_chat.id) == str(OWNER_ID):
         keyboard.append([InlineKeyboardButton("👑 Consola Estratégica CSO", callback_data="cso_resumen")])
 
-    reply_markup = InlineKeyboardMarkup(keyboard)
+    reply_markup_inline = InlineKeyboardMarkup(keyboard)
     
+    # Teclado persistente (ReplyKeyboardMarkup) para acceso rápido
+    from telegram import ReplyKeyboardMarkup, KeyboardButton
+    reply_keyboard = [
+        [KeyboardButton("📊 Dashboard P2P"), KeyboardButton("⚡ Spread Rápido")],
+        [KeyboardButton("🌊 Real Flow (1h)"), KeyboardButton("👤 Mi Perfil")]
+    ]
+    reply_markup_persistent = ReplyKeyboardMarkup(reply_keyboard, resize_keyboard=True)
+
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=texto,
         parse_mode=ParseMode.HTML,
-        reply_markup=reply_markup
+        reply_markup=reply_markup_inline
+    )
+    
+    # Enviar el teclado persistente por separado o junto
+    # En este caso, lo enviamos en un mensaje de bienvenida si es la primera vez o siempre que se pida start
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text="⌨️ <i>Acceso rápido habilitado en tu teclado inferior.</i>",
+        parse_mode=ParseMode.HTML,
+        reply_markup=reply_markup_persistent
     )
 
+
+
+async def handle_quick_menu(update, context):
+    """Procesador de los botones de texto del teclado persistente (ReplyKeyboardMarkup)."""
+    text = update.message.text
+    if "Dashboard" in text: await cmd_start(update, context)
+    elif "Spread" in text: await cmd_spread(update, context)
+    elif "Real Flow" in text:
+        context.args = ["FLOW"]
+        await cmd_volume(update, context)
+    elif "Mi Perfil" in text:
+        user_id = str(update.effective_user.id)
+        # Forzar modo user para que cualquiera vea su perfil pero no el dashboard CSO completo
+        from services.analytics.usage import generate_cso_report
+        report = generate_cso_report(mode="user", target_id=user_id)
+        await context.bot.send_message(chat_id=update.effective_chat.id, text=report, parse_mode=ParseMode.HTML)
 
 async def cmd_disclaimer(update, context):
     """Comando /disclaimer — Descargo de responsabilidad legal."""
@@ -116,11 +149,8 @@ async def cmd_disclaimer(update, context):
         "4. <b>Sin Afiliación:</b> Este software no tiene ninguna afiliación oficial con Binance, Bybit, OKX ni ninguna entidad bancaria mencionada en los reportes.\n\n"
         "5. <b>Probabilidad vs Certeza:</b> Los modelos de automatización e inteligencia de mercado son probabilísticos y se basan en patrones observados; no garantizan la identidad o intención de los participantes del mercado."
     )
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=texto,
-        parse_mode=ParseMode.HTML
-    )
+    await context.bot.send_message(chat_id=update.effective_chat.id, text=texto, parse_mode=ParseMode.HTML)
+
 
 
 async def cmd_help(update, context):
@@ -628,7 +658,32 @@ async def cb_menu_router(update, context):
             [InlineKeyboardButton("📊 Spread General (Top 5)", callback_data="run_spread")],
             [InlineKeyboardButton("🕒 Historial 24h (Heatmap)", callback_data="run_spread_dia")],
             [InlineKeyboardButton("📅 Comparativa Semanal", callback_data="run_spread_semanal")],
+            [InlineKeyboardButton("⚖️ Ver por Umbral", callback_data="menu_spread_thresholds")],
+            [InlineKeyboardButton("❓ Ayuda de Filtros", callback_data="menu_spread_help")],
             [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
+        ]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 1.1 Ayuda de Filtro (Bancos/Argumentos)
+    elif action == "spread_help":
+        text = (
+            "<b>🔍 CÓMO FILTRAR POR MÉTODO DE PAGO</b>\n\n"
+            "Para un análisis profundo por banco, escribe el comando seguido del nombre (sin espacios):\n\n"
+            "• <code>/spread banesco</code>\n"
+            "• <code>/spread mercantiv</code>\n"
+            "• <code>/spread daviplata</code>\n\n"
+            "<i>Nota: Funciona con cualquier banco disponible en el mercado configurado.</i>"
+        )
+        keyboard = [[InlineKeyboardButton("🔙 Atrás", callback_data="menu_spread")]]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 1.2 Sub-menú Umbrales
+    elif action == "spread_thresholds":
+        text = "<b>⚖️ DEFINIR UMBRAL DE RENTABILIDAD</b>\n\nFiltra el mercado para ver oportunidades de spread mínimo:"
+        keyboard = [
+            [InlineKeyboardButton("> 0.5%", callback_data="run_spread_>0.5"), InlineKeyboardButton("> 1.0%", callback_data="run_spread_>1.0")],
+            [InlineKeyboardButton("> 1.5%", callback_data="run_spread_>1.5"), InlineKeyboardButton("> 2.0%", callback_data="run_spread_>2.0")],
+            [InlineKeyboardButton("🔙 Atrás", callback_data="menu_spread")]
         ]
         await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
 
@@ -698,33 +753,23 @@ async def cb_run_command(update, context):
     query = update.callback_query
     await query.answer()
     
-    cmd_to_run = query.data.replace("run_", "")
+    data = query.data.replace("run_", "")
+    parts = data.split("_")
+    base_cmd = parts[0]
+    args = parts[1:]
     
-    # Mapeo de botones a ejecución real de analytics
-    if cmd_to_run == "spread": await cmd_spread(update, context)
-    elif cmd_to_run == "spread_dia": 
-        context.args = ["DIA"]
-        await cmd_spread(update, context)
-    elif cmd_to_run == "spread_semanal":
-        context.args = ["SEMANA"]
-        await cmd_spread(update, context)
-    elif cmd_to_run == "volume": await cmd_volume(update, context)
-    elif cmd_to_run == "volume_flow":
-        context.args = ["FLOW"]
-        await cmd_volume(update, context)
-    elif cmd_to_run == "merchant_auto":
-        context.args = ["AUTO"]
-        await cmd_merchant(update, context)
-    elif cmd_to_run == "merchant_liquid":
-        context.args = ["LIQUID"]
-        await cmd_merchant(update, context)
-    elif cmd_to_run == "depth": await cmd_depth(update, context)
-    elif cmd_to_run == "depth_muro":
-        context.args = ["MURO"]
-        await cmd_depth(update, context)
-    elif cmd_to_run == "cop": await cmd_cop(update, context)
-    elif cmd_to_run == "ves": await cmd_ves(update, context)
-    elif cmd_to_run == "tasa": await cmd_tasa(update, context)
+    # Inyectar argumentos en el contexto para simular comando real
+    context.args = [a.upper() for a in args]
+    
+    # Mapeo de routers
+    if base_cmd == "spread": await cmd_spread(update, context)
+    elif base_cmd == "volume": await cmd_volume(update, context)
+    elif base_cmd == "merchant": await cmd_merchant(update, context)
+    elif base_cmd == "depth": await cmd_depth(update, context)
+    elif base_cmd == "cop": await cmd_cop(update, context)
+    elif base_cmd == "ves": await cmd_ves(update, context)
+    elif base_cmd == "tasa": await cmd_tasa(update, context)
+    elif base_cmd == "market": await cmd_market(update, context)
 
 async def cmd_ban(update, context):
     """Comando /ban <user_id> [razon] — Agrega a un usuario a la lista negra (Solo Admin)."""
@@ -1022,6 +1067,25 @@ def main():
 
     app = ApplicationBuilder().token(BOT_TOKEN).post_init(start_autos).build()
 
+async def start_autos(application):
+    """Inicializa el programador de tareas automáticas y la alerta semanal CSO."""
+    from services.users.autos import start_autos as start_user_autos
+    await start_user_autos(application)
+    
+    # Job Semanal para el CSO (Domingos 23:59)
+    from services.analytics.usage import generate_cso_report
+    async def send_weekly_cso(context):
+        report = generate_cso_report("resumen")
+        try:
+            await context.bot.send_message(chat_id=OWNER_ID, text=f"🏁 <b>CIERRE DE SEMANA ESTRATÉGICO</b>\n\n{report}", parse_mode=ParseMode.HTML)
+        except Exception as e:
+            logger.error(f"Error enviando reporte semanal CSO: {e}")
+
+    from datetime import time
+    # Ajustar tiempo a las 23:59 del domingo (day=6)
+    application.job_queue.run_daily(send_weekly_cso, time=time(hour=23, minute=59), days=(6,))
+    logger.info("Alerta semanal CSO programada para domingos 23:59.")
+
     async def _log_all_updates(update, context):
         try:
             logger.debug("Received update: %s", update)
@@ -1068,6 +1132,10 @@ def main():
     app.add_handler(CallbackQueryHandler(handle_callback_premium, pattern="^[p|d]_"))
     app.add_handler(CallbackQueryHandler(cb_exchange, pattern="^ex_"))
     app.add_handler(CallbackQueryHandler(cb_currency, pattern="^curr_"))
+    
+    # Manejar botones de texto del teclado persistente
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_quick_menu))
+    
     # Catch-all logger to help debugging when commands aren't triggering
     app.add_handler(MessageHandler(filters.ALL, _log_all_updates))
 
