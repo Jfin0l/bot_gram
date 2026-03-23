@@ -124,12 +124,14 @@ graph TD
 - `services/users/` - Gestión de límites, slots y comportamiento de usuario.
 - `adapters/` - Componentes legados de red (en migración a `exchanges/`).
 
-## 🛠️ Notas Metodológicas (v3.1)
+## 🛠️ Notas Metodológicas (v3.5)
 - **Real Flow Rotation:** Algoritmo de comparación $O(N)$ que identifica el consumo neto de anuncios estables. Clasifica las desapariciones como "Fully Consumed" bajo heurísticas de persistencia de merchant.
 - **Market Pressure Index (MPI):** Calculado mediante una suma ponderada de: Compresión de Spread (35%), Intensidad de Refresco (25%), Desequilibrio de Liquidez (20%) y Resiliencia de Profundidad (20%).
 - **Behavioral Fingerprinting:** Utiliza un hash MD5 basado en el comportamiento temporal y volumétrico para identificar patrones recurrentes independientemente del nombre del usuario.
-- **Persistencia de Datos:** Historial de spreads (30 días), historial de anuncios `ad_lifecycle` (7 días) y búfer de flujo real (1 hora).
-- **Neutralidad Analítica:** Todo el sistema evita juicios de valor, limitándose a descripciones estadísticas y modelos probabilísticos.
+- **Sticky Factor (Retention):** Ratio porcentual calculado como $\frac{Usuarios_{Hoy} \cap Usuarios_{Ayer}}{Usuarios_{Ayer}}$. Mide la recurrencia 24h del servicio.
+- **Revenue Potential Index:** Señal de conversión basada en la frecuencia de eventos `LIMIT_USER`. Identifica la demanda insatisfecha que puede ser migrada a planes PRO.
+- **Persistencia Binaria:** Implementación de rutas absolutas dinámicas para la DB SQLite, garantizando una única fuente de verdad compartida entre el Bot, el Worker y la API, eliminando la pérdida de datos por cambios en el CWD (Current Working Directory).
+- **Waitlist Latency:** Cálculo delta entre el `timestamp` de entrada y el `promoted_at`, permitiendo optimizar el número de asientos (slots) disponibles según la demanda real.
 
 ---
 

@@ -65,24 +65,44 @@ logging.getLogger("telegram").setLevel(logging.DEBUG)
 # ==============================
 
 async def cmd_start(update, context):
-    """Comando /start — información del bot multimoneda y multi-exchange."""
+    """Comando /start — Menú Principal Interactivo de la Terminal."""
     texto = (
-        "👋 <b>Bienvenidos a FASTMONEY Terminal v2.2</b>\n\n"
-        "Terminal de análisis estadístico avanzado para mercados P2P. "
-        "Procesamos datos públicos en tiempo real para identificar patrones de liquidez y comportamiento.\n\n"
-        "🚀 <b>Capacidades Analíticas:</b>\n"
-        "• 🏦 <b>Multi-Exchange:</b> Binance, Bybit y OKX.\n"
-        "• 📊 <b>Market Participant Analytics:</b> Modelos de probabilidad de automatización.\n"
-        "• 🧱 <b>Depth & Walls:</b> Localización de muros de liquidez (soportes/resistencias).\n"
-        "• 📈 <b>Spread Heatmaps:</b> Análisis de persistencia intradía y semanal.\n\n"
-        "⚙️ Usa <code>/config</code> para establecer tu mercado base.\n"
-        "📖 Usa <code>/help</code> para explorar las herramientas analíticas.\n\n"
-        "⚠️ <i>FastMoney Terminal proporciona analíticas estadísticas de mercados P2P basadas en datos públicos. No constituye asesoría financiera.</i>"
+        "👋 <b>BIENVENIDOS A FASTMONEY TERMINAL v4.5</b>\n\n"
+        "Terminal analítica de alta frecuencia para mercados P2P.\n"
+        "<i>Optimiza tu arbitraje con datos de microestructura en tiempo real.</i>\n\n"
+        "Selecciona un área para comenzar a explorar la inteligencia de mercado:"
     )
+    
+    keyboard = [
+        [
+            InlineKeyboardButton("📊 Spreads & Bancos", callback_data="menu_spread"),
+            InlineKeyboardButton("💼 Tasas & Fiat", callback_data="menu_fiat")
+        ],
+        [
+            InlineKeyboardButton("📈 Volumen & Flujo", callback_data="menu_volume"),
+            InlineKeyboardButton("🧱 Profundidad/Muros", callback_data="menu_depth")
+        ],
+        [
+            InlineKeyboardButton("👤 Intel de Merchants", callback_data="menu_merchant"),
+            InlineKeyboardButton("🧪 Microestructura", callback_data="menu_market")
+        ],
+        [
+            InlineKeyboardButton("⚙️ Configurar Bot", callback_data="config_main"),
+            InlineKeyboardButton("❓ Ayuda / Help", callback_data="menu_help")
+        ]
+    ]
+    
+    # Agregar botón CSO si es el dueño
+    if str(update.effective_chat.id) == str(OWNER_ID):
+        keyboard.append([InlineKeyboardButton("👑 Consola Estratégica CSO", callback_data="cso_resumen")])
+
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=texto,
-        parse_mode=ParseMode.HTML
+        parse_mode=ParseMode.HTML,
+        reply_markup=reply_markup
     )
 
 
@@ -594,6 +614,118 @@ async def cb_cso_switch(update, context):
         logger.error(f"Error en cb_cso_switch: {e}")
 
 
+async def cb_menu_router(update, context):
+    """Router principal para todos los menús interactivos de navegación."""
+    query = update.callback_query
+    await query.answer()
+    
+    action = query.data.replace("menu_", "")
+    
+    # 1. Menú Spread
+    if action == "spread":
+        text = "<b>📈 ANÁLISIS DE SPREAD & BANCOS</b>\n\nSelecciona el tipo de análisis que deseas realizar:"
+        keyboard = [
+            [InlineKeyboardButton("📊 Spread General (Top 5)", callback_data="run_spread")],
+            [InlineKeyboardButton("🕒 Historial 24h (Heatmap)", callback_data="run_spread_dia")],
+            [InlineKeyboardButton("📅 Comparativa Semanal", callback_data="run_spread_semanal")],
+            [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
+        ]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 2. Menú Volumen
+    elif action == "volume":
+        text = "<b>📊 LIQUIDEZ Y FLUJO REAL (Volume)</b>\n\nAnaliza la profundidad estática vs la rotación efectiva:"
+        keyboard = [
+            [InlineKeyboardButton("📦 Market Share (Estático)", callback_data="run_volume")],
+            [InlineKeyboardButton("🌊 Real Flow (Rotación 1h)", callback_data="run_volume_flow")],
+            [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
+        ]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 3. Menú Fiat/Tasas
+    elif action == "fiat":
+        text = "<b>💼 TASAS Y PRECIOS FIAT</b>\n\nConsulta rápida de precios de referencia (Mediana Profunda):"
+        keyboard = [
+            [InlineKeyboardButton("🇨🇴 USDT-COP", callback_data="run_cop"), InlineKeyboardButton("🇻🇪 USDT-VES", callback_data="run_ves")],
+            [InlineKeyboardButton("📈 Ver Tasa Oficial", callback_data="run_tasa")],
+            [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
+        ]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 3.5 Menú Profundidad
+    elif action == "depth":
+        text = "<b>🧱 ANÁLISIS DE PROFUNDIDAD Y MUROS</b>\n\nSimula el impacto de órdenes grandes en el precio:"
+        keyboard = [
+            [InlineKeyboardButton("📉 Slippage General", callback_data="run_depth")],
+            [InlineKeyboardButton("🧱 Ver Muros de Liquidez", callback_data="run_depth_muro")],
+            [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
+        ]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 4. Menú Merchant
+    elif action == "merchant":
+        text = "<b>👤 INTELIGENCIA DE PARTICIPANTES</b>\n\nAnaliza perfiles de comerciantes y niveles de automatización:"
+        keyboard = [
+            [InlineKeyboardButton("🤖 Automation Intelligence", callback_data="run_merchant_auto")],
+            [InlineKeyboardButton("💧 Market Makers (Liquidez)", callback_data="run_merchant_liquid")],
+            [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
+        ]
+        await query.edit_message_text(text=text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 5. Menú Mercado / Microestructura
+    elif action == "market":
+        context.args = [] # reset args
+        await cmd_market(update, context)
+
+    # 6. Volver al Inicio
+    elif action == "start":
+        # Llamamos directo al texto de inicio (duplicado por simplicidad en el router)
+        texto = "👋 <b>MENÚ PRINCIPAL INTERACTIVO</b>\n\nSelecciona un área para explorar:"
+        keyboard = [
+            [InlineKeyboardButton("📊 Spreads", callback_data="menu_spread"), InlineKeyboardButton("💼 Tasas", callback_data="menu_fiat")],
+            [InlineKeyboardButton("📈 Volumen", callback_data="menu_volume"), InlineKeyboardButton("🧱 Profundidad", callback_data="menu_depth")],
+            [InlineKeyboardButton("👤 Merchants", callback_data="menu_merchant"), InlineKeyboardButton("❓ Ayuda", callback_data="menu_help")],
+            [InlineKeyboardButton("⚙️ Configuración", callback_data="config_main")]
+        ]
+        await query.edit_message_text(text=texto, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
+
+    # 5. Ayuda / Help
+    elif action == "help":
+        await cmd_help(update, context) # Reutilizamos el comando help
+
+async def cb_run_command(update, context):
+    """Ejecuta los comandos reales disparados por botones."""
+    query = update.callback_query
+    await query.answer()
+    
+    cmd_to_run = query.data.replace("run_", "")
+    
+    # Mapeo de botones a ejecución real de analytics
+    if cmd_to_run == "spread": await cmd_spread(update, context)
+    elif cmd_to_run == "spread_dia": 
+        context.args = ["DIA"]
+        await cmd_spread(update, context)
+    elif cmd_to_run == "spread_semanal":
+        context.args = ["SEMANA"]
+        await cmd_spread(update, context)
+    elif cmd_to_run == "volume": await cmd_volume(update, context)
+    elif cmd_to_run == "volume_flow":
+        context.args = ["FLOW"]
+        await cmd_volume(update, context)
+    elif cmd_to_run == "merchant_auto":
+        context.args = ["AUTO"]
+        await cmd_merchant(update, context)
+    elif cmd_to_run == "merchant_liquid":
+        context.args = ["LIQUID"]
+        await cmd_merchant(update, context)
+    elif cmd_to_run == "depth": await cmd_depth(update, context)
+    elif cmd_to_run == "depth_muro":
+        context.args = ["MURO"]
+        await cmd_depth(update, context)
+    elif cmd_to_run == "cop": await cmd_cop(update, context)
+    elif cmd_to_run == "ves": await cmd_ves(update, context)
+    elif cmd_to_run == "tasa": await cmd_tasa(update, context)
+
 async def cmd_ban(update, context):
     """Comando /ban <user_id> [razon] — Agrega a un usuario a la lista negra (Solo Admin)."""
     if str(update.effective_chat.id) != str(OWNER_ID):
@@ -931,6 +1063,8 @@ def main():
 
     app.add_handler(CallbackQueryHandler(cmd_config, pattern="^config_main$"))
     app.add_handler(CallbackQueryHandler(cb_cso_switch, pattern="^cso_"))
+    app.add_handler(CallbackQueryHandler(cb_menu_router, pattern="^menu_"))
+    app.add_handler(CallbackQueryHandler(cb_run_command, pattern="^run_"))
     app.add_handler(CallbackQueryHandler(handle_callback_premium, pattern="^[p|d]_"))
     app.add_handler(CallbackQueryHandler(cb_exchange, pattern="^ex_"))
     app.add_handler(CallbackQueryHandler(cb_currency, pattern="^curr_"))
@@ -955,6 +1089,22 @@ async def _wrap_analytics(update, context, func):
     """
     chat_id = update.effective_chat.id
     args = context.args or []
+    
+    # Si el comando viene vacío desde un mensaje (no desde un botón), mostrar menú interactivo
+    cmd_name = update.message.text.split()[0].lower().replace('/', '') if (update.message and update.message.text) else ""
+    if not args and cmd_name in ['spread', 'volume', 'market', 'merchant']:
+        # Simular callback para mostrar menú
+        from telegram import CallbackQuery
+        class FakeQuery:
+            def __init__(self, data): self.data = data
+            async def answer(self): pass
+            async def edit_message_text(self, **kwargs):
+                await context.bot.send_message(chat_id=chat_id, **kwargs)
+        
+        fake_update = type('obj', (object,), {'callback_query': FakeQuery(f"menu_{cmd_name}")})
+        await cb_menu_router(fake_update, context)
+        return
+
     await context.bot.send_message(chat_id=chat_id, text="⏳ Procesando...")
     try:
         # allow optional pair as first arg if it looks like a PAIR (e.g. USDT-COP or USDT/COP)
@@ -975,7 +1125,20 @@ async def _wrap_analytics(update, context, func):
             pair = f"USDT-{user_curr}"
 
         txt = func(args, pair)
-        await context.bot.send_message(chat_id=chat_id, text=txt, parse_mode=ParseMode.HTML)
+        
+        # Inyectar botón de refresco
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        # Intentar determinar el comando base para el botón de refresco
+        # Si no podemos, usamos el nombre del comando original
+        btn_action = f"run_{cmd_name}" if cmd_name else "menu_start"
+        keyboard = [[InlineKeyboardButton("🔄 Refrescar", callback_data=btn_action)]]
+        
+        await context.bot.send_message(
+            chat_id=chat_id, 
+            text=txt, 
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
     except Exception as e:
         logger.exception(f"Error en analytics command: {e}")
         await context.bot.send_message(chat_id=chat_id, text=f"❌ Error: {e}")
