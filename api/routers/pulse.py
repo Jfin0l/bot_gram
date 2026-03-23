@@ -122,7 +122,7 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
     # 5. Top Participants (v3.2)
     merchants = []
     try:
-        conn = sqlite3.connect(db.DB_PATH)
+        conn = sqlite3.connect(db.DB_PATH, timeout=30)
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         cur.execute(
@@ -133,6 +133,10 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
         conn.close()
     except Exception:
         pass
+        
+    # Fallback a cache si la DB falló o está vacía y tenemos datos en el cache del worker
+    if not merchants and cached.get('merchants'):
+        merchants = cached.get('merchants')
 
     # Consolidated Minified JSON con Semántica para Agentes
     return {

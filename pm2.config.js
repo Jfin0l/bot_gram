@@ -2,7 +2,7 @@ module.exports = {
   apps: [
     {
       name: 'bot_gram',
-      script: 'scripts/run_worker.py',
+      script: 'scripts/run_bot.py',
       interpreter: '/home/moneymaker/ProyectosPython/bot_gram/.venv/bin/python3',
       env: {
         PYTHONPATH: '/home/moneymaker/ProyectosPython/bot_gram'

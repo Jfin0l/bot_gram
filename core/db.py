@@ -8,9 +8,10 @@ DB_PATH = Path("data/p2p_data.db")
 
 def _ensure_db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA synchronous=NORMAL")
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS raw_responses (
@@ -27,7 +28,7 @@ def _ensure_db():
     conn.close()
 
     # snapshots table
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute(
         """
@@ -55,7 +56,7 @@ def _ensure_db():
     conn.close()
 
     # Indexes to speed common queries
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_snapshots_pair ON snapshots(pair)")
@@ -236,7 +237,7 @@ def init_db():
 def save_raw_response(exchange: str, fiat: str, trade_type: str, raw):
     """Guarda la respuesta cruda (lista/dict) como JSON en la DB."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     payload = json.dumps(raw, ensure_ascii=False)
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -254,7 +255,7 @@ def save_snapshot_summary(pair: str, summary: dict):
     `summary` se espera que contenga claves compatibles con el antiguo CSV.
     """
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = summary.get("timestamp_utc") or datetime.now(timezone.utc).isoformat()
     raw = json.dumps(summary, ensure_ascii=False)
@@ -290,7 +291,7 @@ def save_snapshot_summary(pair: str, summary: dict):
 
 
 def init_merchant_stats_table():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     c = conn.cursor()
     c.execute("""
         CREATE TABLE IF NOT EXISTS merchant_stats (
@@ -311,7 +312,7 @@ def init_merchant_stats_table():
 
 def fetch_latest_snapshots(limit: int = 10):
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute(
         "SELECT timestamp_utc, pair, raw_json FROM snapshots ORDER BY id DESC LIMIT ?", (limit,))
@@ -331,7 +332,7 @@ def save_aggregated_price(pair: str, bucket_start: str, avg_price: float = None,
                           max_price: float = None, volume: float = None, spread_pct: float = None,
                           volatility: float = None, sample_count: int = None):
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO aggregated_prices (pair, bucket_start, avg_price, min_price, max_price, volume, spread_pct, volatility, sample_count) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -344,7 +345,7 @@ def save_aggregated_price(pair: str, bucket_start: str, avg_price: float = None,
 
 def fetch_recent_aggregates(pair: str, limit: int = 50):
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute("SELECT bucket_start, avg_price, min_price, max_price, volume, spread_pct, volatility, sample_count FROM aggregated_prices WHERE pair = ? ORDER BY id DESC LIMIT ?", (pair, limit))
     rows = cur.fetchall()
@@ -366,7 +367,7 @@ def fetch_recent_aggregates(pair: str, limit: int = 50):
 
 def save_event(event_type: str, pair: str, timestamp: str, details: dict = None, severity: int = 1):
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     payload = json.dumps(details or {}, ensure_ascii=False)
     cur.execute("INSERT INTO events (event_type, pair, timestamp, severity, details) VALUES (?,?,?,?,?)",
@@ -384,7 +385,7 @@ def recent_event_exists(event_type: str, pair: str, within_seconds: int = 300, m
     _ensure_db()
     import datetime
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     # fetch recent events of this type/pair (limit to reasonable number)
     cur.execute("SELECT timestamp, details FROM events WHERE event_type = ? AND pair = ? ORDER BY id DESC LIMIT 200", (event_type, pair))
@@ -433,7 +434,7 @@ def save_event_dedup(event_type: str, pair: str, timestamp: str, details: dict =
 def get_latest_snapshot_for_pair(pair: str):
     """Devuelve la última snapshot almacenada para `pair` (por ejemplo 'USDT-COP')."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute(
         "SELECT timestamp_utc, raw_json FROM snapshots WHERE pair = ? ORDER BY id DESC LIMIT 1", (pair,))
@@ -457,7 +458,7 @@ def query_snapshots(pair: str = None, since: str = None, limit: int = 100):
     - `limit`: número máximo de resultados
     """
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     q = "SELECT timestamp_utc, pair, raw_json FROM snapshots"
     conds = []
@@ -487,7 +488,7 @@ def query_snapshots(pair: str = None, since: str = None, limit: int = 100):
 
 def fetch_latest_raw(exchange: str = None, fiat: str = None, trade_type: str = None, limit: int = 10):
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     q = "SELECT timestamp_utc, exchange, fiat, trade_type, raw_json FROM raw_responses"
     conds = []
@@ -522,7 +523,7 @@ def fetch_latest_raw(exchange: str = None, fiat: str = None, trade_type: str = N
 def save_market_metric(pair: str, metric_name: str, value: float, details: dict = None):
     """Guarda una métrica de mercado histórica."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     det_json = json.dumps(details, ensure_ascii=False) if details else None
@@ -537,7 +538,7 @@ def save_market_metric(pair: str, metric_name: str, value: float, details: dict 
 def fetch_metrics_history(pair: str, metric_name: str, since_hours: int = 24):
     """Obtiene el historial de una métrica específica."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cutoff = datetime.now(timezone.utc).replace(microsecond=0)
     import datetime as dt_mod
@@ -555,7 +556,7 @@ def fetch_metrics_history(pair: str, metric_name: str, since_hours: int = 24):
 def save_spread_entry(pair: str, cost: float, revenue: float, spread: float, details: dict = None):
     """Guarda una entrada en el historial de spread para persistencia a largo plazo."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     det_json = json.dumps(details, ensure_ascii=False) if details else None
@@ -570,7 +571,7 @@ def save_spread_entry(pair: str, cost: float, revenue: float, spread: float, det
 def cleanup_old_data(days: int = 30):
     """Elimina datos antiguos para mantener la DB ligera (retención de 30 días)."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     try:
@@ -590,7 +591,7 @@ def cleanup_old_data(days: int = 30):
 def fetch_spread_analysis(pair: str, hours: int = 24):
     """Obtiene el historial de spread_analysis."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     cur.execute(
@@ -606,7 +607,7 @@ def fetch_spread_analysis(pair: str, hours: int = 24):
 def save_spread_analysis(pair: str, spread_pct: float, avg_cost: float, avg_revenue: float, details: str = ""):
     """Guarda un punto de datos de análisis de spread."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     cur.execute(
@@ -620,7 +621,7 @@ def save_spread_analysis(pair: str, spread_pct: float, avg_cost: float, avg_reve
 def save_donation(user_id: str, amount: float, out_trade_no: str, currency: str = 'USDT'):
     """Registra una nueva intención de donación."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     cur.execute(
@@ -634,7 +635,7 @@ def save_donation(user_id: str, amount: float, out_trade_no: str, currency: str 
 def get_donation_by_trade_no(out_trade_no: str):
     """Busca una donación por su número de orden."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute("SELECT * FROM donations WHERE out_trade_no = ?", (out_trade_no,))
     row = cur.fetchone()
@@ -655,7 +656,7 @@ def get_donation_by_trade_no(out_trade_no: str):
 def update_donation_status(out_trade_no: str, status: str, transaction_id: str = None):
     """Actualiza el estado de una donación tras recibir el webhook."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     if transaction_id:
         cur.execute(
@@ -674,7 +675,7 @@ def update_donation_status(out_trade_no: str, status: str, transaction_id: str =
 def get_user_donations(user_id: str):
     """Obtiene el historial de donaciones de un usuario."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cur.execute("SELECT * FROM donations WHERE user_id = ?", (user_id,))
     rows = cur.fetchall()
@@ -683,7 +684,7 @@ def get_user_donations(user_id: str):
 def update_ad_lifecycle(ad_id: str, merchant_id: str, pair: str, side: str, price: float):
     """Actualiza o crea una entrada en el ciclo de vida del anuncio."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     
@@ -719,7 +720,7 @@ def update_ad_lifecycle(ad_id: str, merchant_id: str, pair: str, side: str, pric
 def save_ad_behavior(ad_id: str, price: float, volume: float, position: int):
     """Registra el estado actual de un anuncio en el historial de comportamiento."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     cur.execute(
@@ -733,7 +734,7 @@ def save_ad_behavior(ad_id: str, price: float, volume: float, position: int):
 def cleanup_ad_history(days: int = 7):
     """Elimina historial detallado de anuncios para ahorrar espacio (retención corta)."""
     _ensure_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     cur.execute("DELETE FROM ad_behavior_history WHERE timestamp < ?", (cutoff,))

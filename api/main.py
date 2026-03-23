@@ -51,7 +51,7 @@ from fastapi.responses import FileResponse
 
 # Resolución robusta de rutas
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-frontend_dist = os.path.join(BASE_DIR, "frontend", "dist_v3_2")
+frontend_dist = os.path.join(BASE_DIR, "frontend", "dist")
 
 import logging
 logger = logging.getLogger(__name__)

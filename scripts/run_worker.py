@@ -103,6 +103,23 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
             except Exception as e:
                 logger.warning(f"Error calculando muros en worker: {e}")
 
+            # Obtener Top Merchants para el Dashboard (Fallback)
+            merchants = []
+            try:
+                import sqlite3
+                from core.db import DB_PATH
+                conn = sqlite3.connect(DB_PATH, timeout=5)
+                conn.row_factory = sqlite3.Row
+                cur = conn.cursor()
+                cur.execute(
+                    "SELECT nickname, automation_score, classification FROM merchant_registry "
+                    "ORDER BY last_seen DESC LIMIT 5"
+                )
+                merchants = [dict(r) for r in cur.fetchall()]
+                conn.close()
+            except Exception:
+                pass
+
             summary = {
                 "status": "pulse_ok",
                 "type": "market_update",
@@ -118,6 +135,7 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
                     "delta_surplus": round(flow.get('delta_surplus', 0), 2)
                 },
                 "walls": sorted(walls, key=lambda x: x['volume'], reverse=True)[:5],
+                "merchants": merchants,
                 "ts_utc": datetime.now(timezone.utc).isoformat(),
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
