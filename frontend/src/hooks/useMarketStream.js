@@ -42,7 +42,7 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP') {
 
     const pullData = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v3/pulse?pair=${pair}`, {
+        const response = await fetch(`${API_URL}/api/v3/pulse?pair=${pair}`, {
             headers: {
                 'Accept': 'application/json'
             }
