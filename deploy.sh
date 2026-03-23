@@ -67,21 +67,16 @@ API_NAME="api_gram"
 
 # 6. Lógica de PM2
 function start_app() {
-    # Proceso 1 & 2: Bot, Ingest Worker y API
-    print_status "Iniciando/Recargando servicios desde pm2.config.js..."
-    pm2 start pm2.config.js
-    
-    # Proceso 3: Frontend Build (v3.1 Production)
+    # Proceso 1: Frontend Build (v3.1 Production)
     print_status "Construyendo Frontend (v3.1 Production)..."
     cd frontend && npm install && npm run build && cd ..
-    if [ $? -eq 0 ]; then
-        print_status "Frontend construido exitosamente en /frontend/dist"
-        # Detener el servidor de desarrollo pm2 si existía
-        pm2 stop frontend_vite > /dev/null 2>&1
-        pm2 delete frontend_vite > /dev/null 2>&1
-    else
+    if [ $? -ne 0 ]; then
         print_warn "Fallo al construir el frontend. Revisa logs de npm."
     fi
+
+    # Proceso 2 & 3: Bot, Ingest Worker y API
+    print_status "Iniciando/Recargando servicios desde pm2.config.js..."
+    pm2 start pm2.config.js
 
     pm2 save
     print_status "Despliegue ALPHA completado. API escuchando en port:8000"

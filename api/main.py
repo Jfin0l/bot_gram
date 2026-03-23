@@ -45,6 +45,10 @@ app.include_router(pulse.router, tags=["intelligence/v3"])
 app.include_router(system.router, tags=["system"])
 app.include_router(analytics.router, tags=["analytics"])
 
+@app.get("/debug-ping")
+async def debug_ping():
+    return {"status": "pong", "base_dir": BASE_DIR}
+
 # 5. Servir Frontend como estático (v3.1 Production Ready)
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -56,25 +60,33 @@ frontend_dist = os.path.join(BASE_DIR, "frontend", "dist")
 import logging
 logger = logging.getLogger(__name__)
 
-if os.path.exists(frontend_dist):
+# Forzamos montaje de frontend con manejo de excepciones (Alpha Robustness)
+try:
+    # Servir el root explícitamente para evitar 404 en /
+    @app.get("/")
+    async def get_index():
+        if os.path.exists(os.path.join(frontend_dist, "index.html")):
+            return FileResponse(
+                os.path.join(frontend_dist, "index.html"),
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
+            )
+        else:
+            return {"status": "error", "message": f"index.html no encontrado en: {frontend_dist}"}
+    
     # Primero montamos los assets específicos
     assets_path = os.path.join(frontend_dist, "assets")
     if os.path.exists(assets_path):
         app.mount("/assets", StaticFiles(directory=assets_path), name="assets")
+        logger.info(f"Dashboard Assets montados exitosamente.")
 
-    # Servir el root explícitamente para evitar 404 en /
-    @app.get("/")
-    async def get_index():
-        return FileResponse(
-            os.path.join(frontend_dist, "index.html"),
-            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
-        )
-    
-    # Montar el resto de la carpeta frontend
-    app.mount("/", StaticFiles(directory=frontend_dist), name="frontend")
-    logger.info(f"Dashboard Frontend detectado y montado desde: {frontend_dist}")
-else:
-    logger.warning(f"Dashboard Frontend NO encontrado en: {frontend_dist}")
+    # Montar el resto de la carpeta frontend como fallback (Último router)
+    if os.path.exists(frontend_dist):
+        app.mount("/", StaticFiles(directory=frontend_dist), name="frontend")
+        logger.info(f"Dashboard Frontend montado desde: {frontend_dist}")
+    else:
+        logger.warning(f"Frontend dist no existe: {frontend_dist}")
+except Exception as e:
+    logger.error(f"Fallo crítico montando frontend: {e}")
 
 if __name__ == "__main__":
     port = int(os.getenv("API_PORT", 8000))
