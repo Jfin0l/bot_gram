@@ -11,7 +11,6 @@ def generate_cso_report(mode: str = "resumen", target_id: str = None) -> str:
     
     now = datetime.now(timezone.utc)
     week_ago = (now - timedelta(days=7)).isoformat()
-    today_prefix = now.isoformat()[:10]
 
     try:
         if mode == "admin":
@@ -58,12 +57,25 @@ def _generate_resumen_report(cur, week_ago) -> str:
     ''', (week_ago,))
     dias_llenos = len(cur.fetchall())
 
+    # 4. Sticky Factor (Retención día a día)
+    yesterday_str = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()[:10]
+    today_str = datetime.now(timezone.utc).isoformat()[:10]
+    
+    cur.execute("SELECT DISTINCT user_id FROM bot_usage_logs WHERE timestamp LIKE ?", (f"{yesterday_str}%",))
+    yesterday_users = {r[0] for r in cur.fetchall()}
+    cur.execute("SELECT DISTINCT user_id FROM bot_usage_logs WHERE timestamp LIKE ?", (f"{today_str}%",))
+    today_users = {r[0] for r in cur.fetchall()}
+    
+    returned = len(yesterday_users.intersection(today_users))
+    sticky = (returned / len(yesterday_users) * 100) if yesterday_users else 0
+
     lines = [
         "📊 <b>REPORTE RESUMEN CSO</b>",
         f"• Usuarios únicos (7d): {total_users_week}",
         f"• Traders Reales (>3d): {traders_reales}",
         f"• Power Users (15 reqs): {power_users_count}",
         f"• Días a tope (30 slots): {dias_llenos}",
+        f"• <b>Sticky Factor (24h): {sticky:.1f}%</b>",
         "",
         "💡 Usa <code>/cso admin</code>, <code>/cso mercado</code> o <code>/cso user ID</code> para más detalle."
     ]
@@ -77,7 +89,7 @@ def _generate_admin_report(cur, week_ago) -> str:
     # 2. Señales de Conversión (Límites alcanzados por FREE)
     cur.execute('''
         SELECT COUNT(DISTINCT user_id) FROM bot_usage_logs 
-        WHERE result = 'LIMIT_USER' AND timestamp >= ?
+        WHERE result = 'USER_LIMIT_REACHED' AND timestamp >= ?
     ''', (week_ago,))
     potencial_pro = cur.fetchone()[0]
     
@@ -136,9 +148,15 @@ def _generate_market_report(cur, week_ago) -> str:
     ''', (week_ago,))
     cmds = cur.fetchall()
     
-    # 3. Merchants más consultados (si registramos eso en details, si no, top generales de DB)
-    # Por ahora, top de actividad en logs si guardamos el target
-    
+    # 3. Peak Hour (Hora de mayor tráfico UTC)
+    cur.execute('''
+        SELECT substr(timestamp, 12, 2) as hour, COUNT(*) as count 
+        FROM bot_usage_logs WHERE timestamp >= ? 
+        GROUP BY hour ORDER BY count DESC LIMIT 1
+    ''', (week_ago,))
+    peak = cur.fetchone()
+    peak_h = peak[0] if peak else "N/A"
+
     lines = [
         "📈 <b>CSO: INTELIGENCIA DE MERCADO</b>",
         "",
@@ -151,6 +169,7 @@ def _generate_market_report(cur, week_ago) -> str:
     for cmd, c in cmds:
         lines.append(f"• {cmd}: {c}")
         
+    lines.append(f"\n⏰ <b>Hora Pico:</b> {peak_h}:00 UTC")
     lines.append("\n💡 <i>Métrica sugerida:</i> El 80% de los usuarios busca rapidez sobre profundidad.")
     return "\n".join(lines)
 
@@ -159,7 +178,7 @@ def _generate_top_users_report(cur, week_ago) -> str:
     cur.execute('''
         SELECT user_id, COUNT(*) as count 
         FROM bot_usage_logs 
-        WHERE timestamp >= ? AND result NOT IN ('BANNED', 'LIMIT_USER')
+        WHERE timestamp >= ? AND result NOT IN ('BANNED', 'LIMIT_USER', 'USER_LIMIT_REACHED')
         GROUP BY user_id 
         ORDER BY count DESC 
         LIMIT 10

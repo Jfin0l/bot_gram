@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
-DB_PATH = Path("data/p2p_data.db")
+# Ruta absoluta basada en la raíz del proyecto para evitar duplicidad de DBs por CWD
+BASE_DIR = Path(__file__).resolve().parent.parent
+DB_PATH = BASE_DIR / "data" / "p2p_data.db"
 
 
 def _ensure_db():

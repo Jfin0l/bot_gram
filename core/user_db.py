@@ -4,7 +4,8 @@ from pathlib import Path
 from datetime import datetime, timezone
 import logging
 
-DB_PATH = Path("data/p2p_data.db")
+BASE_DIR = Path(__file__).resolve().parent.parent
+DB_PATH = BASE_DIR / "data" / "p2p_data.db"
 logger = logging.getLogger(__name__)
 
 
