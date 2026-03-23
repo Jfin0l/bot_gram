@@ -29,7 +29,7 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 ## 🤖 Comandos Disponibles
 
 ### 🛠️ Configuración y Mercado
-- `/config` — Menú interactivo de Selección de Mercado y Moneda Base (COP, VES, ARS, BRL).
+- `/config` — Menú interactivo de Selección de Mercado y Moneda Base (COP, VES, ARS, CLP).
 - `/tasa` — Tasas oficiales basadas en **Mediana Profunda**.
 - `/ves` / `/cop` — Resumen rápido del par fiat configurado.
 
@@ -85,7 +85,20 @@ graph TD
     WEB(Web Browser) <--> DASH
 ```
 
-## 🛠️ Notas Metodológicas (v4.5)
+## 🚀 Escalabilidad y Configuración (Agnostic Data Pipeline)
+
+Desde la v4.5, FastMoney utiliza una arquitectura **Agnostic Multi-currency**. Para agregar nuevos pares o monedas, solo es necesario modificar el archivo central de configuración:
+
+### Cómo agregar una nueva moneda (Ej: MXN):
+1.  **`core/app_config.py`**:
+    *   Agrega `"USDT-MXN"` a la lista `pares`.
+    *   Define los parámetros de captura en `monedas`: `"MXN": {"rows": 20, "page": 3}`.
+2.  **`services/telegram_bot_main.py`**:
+    *   Agrega el botón interactivo en `cb_exchange` y `cb_menu_router` si deseas visibilidad en menús.
+    *   Los comandos `/spread MXN`, `/market MXN`, etc., funcionarán **automáticamente** sin cambios adicionales en el código.
+
+### Notas Metodológicas (v4.5)
+- **Agnosticismo de Datos:** El sistema trata cualquier código de 3 letras como un par válido, aplicando automáticamente los modelos MPI y Thermal State sin necesidad de lógica específica por país.
 - **Sticky Factor (Retention):** Ratio porcentual calculado como $\frac{Usuarios_{Hoy} \cap Usuarios_{Ayer}}{Usuarios_{Ayer}}$.
 - **Revenue Potential Index:** Señal de conversión basada en eventos `LIMIT_USER`.
 - **Híbrido UI/UX:** Navega mediante **ReplyKeyboard** (menú persistente) e **InlineKeyboard** (menús de profundidad).

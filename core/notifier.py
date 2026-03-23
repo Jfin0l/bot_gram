@@ -109,8 +109,8 @@ def format_compact_market(fiat: str, data: dict) -> str:
         flag = "🇻🇪"
     elif fiat == "ARS":
         flag = "🇦🇷"
-    elif fiat == "BRL":
-        flag = "🇧🇷"
+    elif fiat == "CLP":
+        flag = "🇨🇱"
 
     header = f"{flag} USDT ↔ {fiat}"
 

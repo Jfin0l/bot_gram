@@ -42,7 +42,7 @@ async def _run_scheduled_job(bot, user_id, command, options, task_id):
         # Si el primer argumento parece un par o moneda, ajustamos
         if args:
             first = args[0].upper()
-            if first in ("COP", "VES", "ARS", "BRL"):
+            if first in ("COP", "VES", "ARS", "CLP"):
                 pair = f"USDT-{first}"
                 args = args[1:]
 

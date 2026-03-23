@@ -159,7 +159,7 @@ async def cmd_help(update, context):
         "📚 <b>CENTRO DE AYUDA - FASTMONEY TERMINAL</b>\n\n"
         "🛠 <b>HERRAMIENTAS DE MERCADO</b>\n"
         "• <code>/TASA</code>: Tasas oficiales basadas en Mediana Profunda.\n"
-        "• <code>/COP</code> / <code>/VES</code>: Resumen rápido por moneda.\n"
+        "• <code>/COP</code> / <code>/VES</code> / <code>/CLP</code>: Resumen rápido por moneda.\n"
         "• <code>/ARBITRAJE</code>: Análisis comparativo de corredores.\n"
         "• <code>/volatilidad</code>: Análisis de fluctuación y riesgo estadístico.\n"
         "• <code>/volume</code>: Dominancia de participantes y rotación de liquidez.\n"
@@ -271,6 +271,48 @@ async def cmd_ves(update, context):
         await context.bot.send_message(chat_id=chat_id, text=f"❌ Error: {e}")
 
 
+@rate_limited("/CLP")
+async def cmd_clp(update, context):
+    """Comando /CLP."""
+    chat_id = update.effective_chat.id
+    try:
+        data = pipeline.build_data_from_ram(
+            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        if not data:
+            await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
+            return
+        txt = notifier.format_compact_market("CLP", data)
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=txt,
+            parse_mode=ParseMode.HTML
+        )
+    except Exception as e:
+        logger.exception(f"Error en /CLP: {e}")
+        await context.bot.send_message(chat_id=chat_id, text=f"❌ Error: {e}")
+
+
+@rate_limited("/ARS")
+async def cmd_ars(update, context):
+    """Comando /ARS."""
+    chat_id = update.effective_chat.id
+    try:
+        data = pipeline.build_data_from_ram(
+            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        if not data:
+            await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
+            return
+        txt = notifier.format_compact_market("ARS", data)
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=txt,
+            parse_mode=ParseMode.HTML
+        )
+    except Exception as e:
+        logger.exception(f"Error en /ARS: {e}")
+        await context.bot.send_message(chat_id=chat_id, text=f"❌ Error: {e}")
+
+
 @rate_limited("/ARBITRAJE")
 async def cmd_arbitraje(update, context):
     """Comando /ARBITRAJE — Análisis de arbitraje."""
@@ -368,7 +410,7 @@ async def cb_exchange(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ],
         [
             InlineKeyboardButton("🇦🇷 ARS", callback_data="curr_ARS"),
-            InlineKeyboardButton("🇧🇷 BRL", callback_data="curr_BRL"),
+            InlineKeyboardButton("🇨🇱 CLP", callback_data="curr_CLP"),
         ],
         [InlineKeyboardButton("⬅️ Volver al Exchange", callback_data="config_main")]
     ]
@@ -702,6 +744,7 @@ async def cb_menu_router(update, context):
         text = "<b>💼 TASAS Y PRECIOS FIAT</b>\n\nConsulta rápida de precios de referencia (Mediana Profunda):"
         keyboard = [
             [InlineKeyboardButton("🇨🇴 USDT-COP", callback_data="run_cop"), InlineKeyboardButton("🇻🇪 USDT-VES", callback_data="run_ves")],
+            [InlineKeyboardButton("🇨🇱 USDT-CLP", callback_data="run_clp"), InlineKeyboardButton("🇦🇷 USDT-ARS", callback_data="run_ars")],
             [InlineKeyboardButton("📈 Ver Tasa Oficial", callback_data="run_tasa")],
             [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
         ]
@@ -768,6 +811,8 @@ async def cb_run_command(update, context):
     elif base_cmd == "depth": await cmd_depth(update, context)
     elif base_cmd == "cop": await cmd_cop(update, context)
     elif base_cmd == "ves": await cmd_ves(update, context)
+    elif base_cmd == "clp": await cmd_clp(update, context)
+    elif base_cmd == "ars": await cmd_ars(update, context)
     elif base_cmd == "tasa": await cmd_tasa(update, context)
     elif base_cmd == "market": await cmd_market(update, context)
 
@@ -1099,6 +1144,8 @@ def main():
     app.add_handler(CommandHandler("TASA", cmd_tasa))
     app.add_handler(CommandHandler("COP", cmd_cop))
     app.add_handler(CommandHandler("VES", cmd_ves))
+    app.add_handler(CommandHandler("CLP", cmd_clp))
+    app.add_handler(CommandHandler("ARS", cmd_ars))
     app.add_handler(CommandHandler("ARBITRAJE", cmd_arbitraje))
     app.add_handler(CommandHandler("spread", cmd_spread))
     app.add_handler(CommandHandler("merchant", cmd_merchant))

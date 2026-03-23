@@ -32,6 +32,16 @@ El mayor desafío técnico es mantener el análisis de miles de anuncios en solo
 *   **Minified JSON API:** Los payloads de la API están comprimidos y minificados. No se envían nombres descriptivos largos en el JSON si un código de 2 letras basta.
 *   **SQLite for Long-term:** Los logs de uso y los históricos de 7 días no viven en RAM, sino en SQLite con índices agresivos para consultas de < 50ms.
 *   **Lazy Loading:** Los módulos de análisis complejos (NumPy, Scikit-learn) solo se cargan si el comando es disparado por un usuario.
+*   **Agnostic Data Pipeline:** El motor de captura y procesamiento (`pipeline.py`) desacopla la lógica analítica de los símbolos de moneda. Esto permite escalar a cualquier mercado P2P global modificando únicamente diccionarios de configuración en `app_config.py`.
+
+## 4. Metodología de Escalado (Agnostic Scaling)
+
+Para integrar un nuevo mercado (ej. MXN, TRY, NGN):
+
+1.  **Capa Ingestión:** Añadir el par a `CONFIG['pares']` en `core/app_config.py`. El Worker comenzará a scrapear y llenar la `RAMWindow` bajo ese nombre de par.
+2.  **Capa Pipeline:** Al estar diseñado de forma genérica, `pipeline.py` generará automáticamente promedios, spreads y análisis de microestructura para cualquier moneda configurada.
+3.  **Capa Bot:** Los comandos genéricos como `/spread [MONEDA]` resuelven el código dinámicamente. El usuario puede forzar cualquier par con `/spread MXN` incluso sin botones en el teclado interactivo.
+4.  **Capa Notificador:** El sistema de alertas detecta el código ISO y visualiza la bandera correspondiente si se define en el mapeo de `notifier.py`.
 
 ## 4. Diagrama de Flujo de Datos
 

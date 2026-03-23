@@ -1,0 +1,67 @@
+# FastMoney — Metodología de Microestructura P2P (v4.5)
+
+Este documento detalla la lógica científica detrás de la Terminal FastMoney, diseñada para ser agnóstica a la moneda y el exchange.
+
+## 1. Agnosticismo de Datos (Universal Core)
+
+La terminal opera bajo el principio de **Abstracción de Símbolo**. No existen condicionales internos para COP, VES o CLP en los motores de cálculo. Cualquier par inyectado en la `RAMWindow` (ej. `USDT-TRY`, `USDT-NGN`) es procesado bajo los mismos modelos matemáticos.
+
+### 1.1 Ingesta y Normalización
+1.  **Scraping:** El worker consulta el par definido en `app_config.py`.
+2.  **Ad Object:** Cada anuncio se convierte en un objeto estándar con `price`, `quantity`, `side`, y `merchant_id`.
+3.  **RAM Window:** Se almacena en un búfer circular (Deque) de 6 horas.
+
+---
+
+## 2. Market Pressure Index (MPI)
+
+El MPI es el "termómetro" de la competencia. Se calcula sobre los últimos 60 minutos de datos mediante 4 pilares normalizados (0-1):
+
+### A. Compresión de Spread (Sc)
+Mide qué tan cerca están las puntas de compra y venta comparado con su promedio histórico.
+*   **Lógica:** Si el spread actual es < 50% del promedio del día, indica una guerra de precios inminente.
+
+### B. Intensidad de Refresco (Rp)
+Mide la velocidad de cambio de precios por parte de los Top 10 Merchants.
+*   **Lógica:** Si 5 merchants cambian su precio en < 60 segundos, la "presión de refresco" aumenta al máximo.
+
+### C. Desequilibrio de Liquidez (Li)
+Mide el ratio de volumen (Buy/Sell) en los primeros 5 bloques del libro.
+*   **Lógica:** Un ratio > 3x indica que un lado del mercado está "muriendo" o siendo absorbido agresivamente.
+
+### D. Resiliencia de Profundidad (Vs)
+Calcula el **Slippage Real** para una orden de $10,000 USD.
+*   **Lógica:** Un slippage > 0.5% penaliza el score de salud del mercado.
+
+---
+
+## 3. Real Flow Rotation (v3.1)
+
+Es la métrica más valiosa para el trader. A diferencia del volumen estático (anuncios puestos), el **Flow** mide el volumen **ejecutado**.
+
+1.  **Snapshot Diff:** Comparamos el `Snapshot_T` con el `Snapshot_T-1`.
+2.  **Price Delta Filter:** Si el precio de un anuncio se mantiene estable pero su volumen disminuye, el sistema lo registra como **Consumo/Rotación**.
+3.  **Inventory Tracking:** Si un anuncio desaparece pero el mercante sigue activo con otro precio, se asume **Ejecución Total**.
+
+---
+
+## 4. Clasificación de Participantes (Fingerprinting)
+
+El sistema identifica a los competidores mediante su comportamiento:
+
+*   **BOTS (Automation Score > 80%):** Se detectan por cambios de precio en milisegundos tras un movimiento de la punta.
+*   **Market Makers (Liquidity Providers):** Usuarios que mantienen un volumen acumulado > 100k USDT en el Top 20 por más de 12 horas.
+*   **Snipers:** Usuarios que solo aparecen cuando el spread supera un umbral de rentabilidad específico.
+
+---
+
+## 5. Escalabilidad (Guía para el Desarrollador)
+
+Para escalar la terminal a un nuevo mercado:
+
+1.  **Config:** `app_config.py` -> Añadir par a `pares` y `monedas`.
+2.  **Mapeo:** `notifier.py` -> Añadir bandera ISO para el nuevo código de fiat.
+3.  **UI:** `telegram_bot_main.py` -> (Opcional) Añadir botones interactivos para acceso rápido en el teclado.
+
+---
+*Metodología Auditada v4.5 — FastMoney Systems.*
