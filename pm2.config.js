@@ -3,17 +3,17 @@ module.exports = {
     {
       name: 'bot_gram',
       script: 'scripts/run_bot.py',
-      interpreter: '/home/moneymaker/ProyectosPython/bot_gram/.venv/bin/python3',
+      interpreter: './.venv/bin/python3',
       env: {
-        PYTHONPATH: '/home/moneymaker/ProyectosPython/bot_gram'
+        PYTHONPATH: '.'
       }
     },
     {
       name: 'api_gram',
       script: 'api/main.py',
-      interpreter: '/home/moneymaker/ProyectosPython/bot_gram/.venv/bin/python3',
+      interpreter: './.venv/bin/python3',
       env: {
-        PYTHONPATH: '/home/moneymaker/ProyectosPython/bot_gram'
+        PYTHONPATH: '.'
       }
     }
   ]

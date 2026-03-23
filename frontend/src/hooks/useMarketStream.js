@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+// Configuración de API dinámica: Relativa para Producción/VPS, Absoluta para dev local
+const API_URL = import.meta.env.VITE_API_URL || ""; 
+const PULSE_ENDPOINT = `${API_URL}/api/v3/pulse`;
 
 export function useMarketStream(useMock = false, pair = 'USDT-COP') {
   const [data, setData] = useState(null);
