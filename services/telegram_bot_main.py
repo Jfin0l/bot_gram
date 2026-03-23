@@ -1222,22 +1222,21 @@ async def _wrap_analytics(update, context, func):
 
     await context.bot.send_message(chat_id=chat_id, text="⏳ Procesando...")
     try:
-        # allow optional pair as first arg if it looks like a PAIR (e.g. USDT-COP or USDT/COP)
-        pair = 'USDT-COP'
+        # 1. Obtener moneda predeterminada del usuario
+        user_curr = get_user_currency(chat_id)
+        pair = f"USDT-{user_curr}"
+
+        # 2. Verificar si el primer argumento es un par o moneda para sobrescribir
         if args:
             first = args[0].upper()
             # Heurística: evitar tratar subcomandos como 'DIA' como códigos de moneda fiat
-            reserved = ('DIA', 'TOP', 'BUY', 'SELL', 'BOTS', 'AUTO', 'LIQUID', 'STABLE', 'MARKET')
+            reserved = ('DIA', 'TOP', 'BUY', 'SELL', 'BOTS', 'AUTO', 'LIQUID', 'STABLE', 'MARKET', 'FLOW', 'MURO')
             if ('/' in first or '-' in first) and any(c.isalpha() for c in first):
                 pair = first
                 args = args[1:]
-            elif len(first) == 3 and first not in reserved:  # it's just a currency code like COP
+            elif len(first) == 3 and first not in reserved:  # ej: /spread ARS 50
                 pair = f"USDT-{first}"
                 args = args[1:]
-        else:
-            # Get user preferred currency
-            user_curr = get_user_currency(chat_id)
-            pair = f"USDT-{user_curr}"
 
         txt = func(args, pair)
         
