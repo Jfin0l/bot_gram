@@ -1031,6 +1031,25 @@ async def cmd_purge_autos(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # MAIN
 # ==============================
 
+async def start_autos(application):
+    """Inicializa el programador de tareas automáticas y la alerta semanal CSO."""
+    from services.users.autos import start_autos as start_user_autos
+    await start_user_autos(application)
+    
+    # Job Semanal para el CSO (Domingos 23:59)
+    from services.analytics.usage import generate_cso_report
+    async def send_weekly_cso(context):
+        report = generate_cso_report("resumen")
+        try:
+            await context.bot.send_message(chat_id=OWNER_ID, text=f"🏁 <b>CIERRE DE SEMANA ESTRATÉGICO</b>\n\n{report}", parse_mode=ParseMode.HTML)
+        except Exception as e:
+            logger.error(f"Error enviando reporte semanal CSO: {e}")
+
+    from datetime import time
+    # Ajustar tiempo a las 23:59 del domingo (day=6)
+    application.job_queue.run_daily(send_weekly_cso, time=time(hour=23, minute=59), days=(6,))
+    logger.info("Alerta semanal CSO programada para domingos 23:59.")
+
 def main():
     """Inicia el bot Telegram. If telegram lib not available, block until stopped."""
     logger.info("Iniciando bot...")
@@ -1066,25 +1085,6 @@ def main():
         logger.exception("Could not delete webhook (continuing)")
 
     app = ApplicationBuilder().token(BOT_TOKEN).post_init(start_autos).build()
-
-async def start_autos(application):
-    """Inicializa el programador de tareas automáticas y la alerta semanal CSO."""
-    from services.users.autos import start_autos as start_user_autos
-    await start_user_autos(application)
-    
-    # Job Semanal para el CSO (Domingos 23:59)
-    from services.analytics.usage import generate_cso_report
-    async def send_weekly_cso(context):
-        report = generate_cso_report("resumen")
-        try:
-            await context.bot.send_message(chat_id=OWNER_ID, text=f"🏁 <b>CIERRE DE SEMANA ESTRATÉGICO</b>\n\n{report}", parse_mode=ParseMode.HTML)
-        except Exception as e:
-            logger.error(f"Error enviando reporte semanal CSO: {e}")
-
-    from datetime import time
-    # Ajustar tiempo a las 23:59 del domingo (day=6)
-    application.job_queue.run_daily(send_weekly_cso, time=time(hour=23, minute=59), days=(6,))
-    logger.info("Alerta semanal CSO programada para domingos 23:59.")
 
     async def _log_all_updates(update, context):
         try:
