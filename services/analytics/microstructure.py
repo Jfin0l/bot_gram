@@ -96,7 +96,14 @@ def calculate_mpi(pair: str = 'USDT-COP') -> dict:
     weights = [0.35, 0.25, 0.20, 0.20]
     scores = [sc, rp, li, vs]
     final_score = sum(w * s for w, s in zip(weights, scores))
-    mpi = round(final_score * 100)
+    
+    # 5. Ghost Liquidity Factor (Penalty) - v4.2
+    # Si detectamos spoofing_events en el ram window, penalizamos el score para alertar manipulación.
+    flow_data = rw.get_flow_rotation(pair)
+    is_spoofing = flow_data.get('spoofing_detected', False) if not isinstance(flow_data, dict) or "error" not in flow_data else False
+    ghost_penalty = 15 if is_spoofing else 0 # Penalización de 15 puntos por manipulación detectada
+    
+    mpi = max(0, min(100, round(final_score * 100) - ghost_penalty))
 
     # Estado del Mercado
     if mpi < 30:
@@ -129,11 +136,61 @@ def calculate_mpi(pair: str = 'USDT-COP') -> dict:
             "imbalance": li,
             "depth": vs
         },
+        "manipulation": {
+            "is_spoofing": is_spoofing,
+            "penalty": ghost_penalty
+        },
         "main_driver": driver,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
 
-def handle_market(args: List[str], pair: str = 'USDT-COP') -> str:
+def calculate_edv(pair: str) -> dict:
+    """
+    Calcula la Velocidad de Profundidad Efectiva (EDV) v4.2.
+    Segmenta el Order Book y encuentra el Optimal_Rank de competitividad.
+    """
+    rw = get_global()
+    if not rw: return {}
+    
+    with rw.lock:
+        dq = rw.pair_index.get(pair)
+        if not dq or not dq[-1].ads: return {}
+        snap = dq[-1]
+        
+        # Segmentar Ads (Solo Sell Ads para Compradores, o Buy Ads para Vendedores)
+        # Aquí usamos Sell Ads (punta superior) como referencia de liquidez de entrada
+        all_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price)
+        
+    segments = {
+        "A": all_ads[0:10],
+        "B": all_ads[10:40],
+        "C": all_ads[40:100]
+    }
+    
+    res = {}
+    for seg, ads in segments.items():
+        if ads:
+            vol = sum(a.quantity for a in ads)
+            avg_p = mean([a.price for a in ads])
+            res[seg] = {"volume": vol, "avg_price": avg_p, "count": len(ads)}
+        else:
+            res[seg] = {"volume": 0, "avg_price": 0, "count": 0}
+            
+    # Calcular Optimal_Rank: Puesto con mejor relación Spread/Volumen proyectado
+    # Lógica: Aquel con mayor spread que mantenga una rotación saludable (>20%)
+    flow = rw.get_flow_rotation(pair)
+    optimal_rank = "1-10 (Rango A)"
+    if not isinstance(flow, dict) or "error" in flow:
+        return {"segments": res, "optimal_rank": optimal_rank}
+        
+    # Comparar ratios de rotación de bloques (v3.1) para decidir
+    b1 = flow['ratio'].get('buy', 0) if isinstance(flow['ratio'], dict) else 0
+    # Si bloque 1-10 está saturado (>80% rotación), el Optimal_Rank baja a B
+    if b1 > 0.80: optimal_rank = "11-40 (Rango B)"
+    
+    return {"segments": res, "optimal_rank": optimal_rank}
+
+def handle_market(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
     """Implementación del comando /market."""
     data = calculate_mpi(pair)
     if "error" in data:
@@ -147,6 +204,9 @@ def handle_market(args: List[str], pair: str = 'USDT-COP') -> str:
     else:
         thermal = "🔥 HOT (Guerra de Precios/Agresivo)"
 
+    # EDV Data Extension (v4.2)
+    edv = calculate_edv(pair)
+    
     lines = [
         f"🧭 <b>ESTADO DE MICROESTRUCTURA</b> ({pair})",
         "",
@@ -162,6 +222,13 @@ def handle_market(args: List[str], pair: str = 'USDT-COP') -> str:
         f"• Resiliencia Dept: {data['factors']['depth']*100:>4.1f}%",
         "",
         f"🚀 <b>Driver Principal:</b> {data['main_driver']}",
+        f"👻 <b>Ghost Liquidity:</b> {'⚠️ DETECTADA (-15pts)' if data['manipulation']['is_spoofing'] else '✅ ESTABLE'}",
+        "",
+        "📐 <b>Segmentación EDV (Effective Depth):</b>",
+        f"• Rango A (1-10):  <b>{edv['segments'].get('A', {}).get('volume', 0):.0f} USDT</b>",
+        f"• Rango B (11-40): <b>{edv['segments'].get('B', {}).get('volume', 0):.0f} USDT</b>",
+        f"• Rango C (41-100):<b>{edv['segments'].get('C', {}).get('volume', 0):.0f} USDT</b>",
+        f"🎯 <b>Optimal Rank:</b> {edv.get('optimal_rank', 'N/D')}",
         "",
         f"💡 <i>El MPI mide la agresividad competitiva mediante análisis de microestructura.</i>"
     ]

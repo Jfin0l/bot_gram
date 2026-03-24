@@ -97,7 +97,7 @@ def _interpret_volatility(coef_var: float) -> dict:
         }
 
 
-def handle_volatility(args: List[str], pair: str = 'USDT-COP') -> str:
+def handle_volatility(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
     """Procesa /volatilidad con formato amigable."""
 
     fiat = pair.split('-')[1] if '-' in pair else 'COP'

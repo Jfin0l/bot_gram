@@ -39,7 +39,11 @@ El mayor desafío técnico es mantener el análisis de miles de anuncios en solo
 Para integrar un nuevo mercado (ej. MXN, TRY, NGN):
 
 1.  **Capa Ingestión:** Añadir el par a `CONFIG['pares']` en `core/app_config.py`. El Worker comenzará a scrapear y llenar la `RAMWindow` bajo ese nombre de par.
-2.  **Capa Pipeline:** Al estar diseñado de forma genérica, `pipeline.py` generará automáticamente promedios, spreads y análisis de microestructura para cualquier moneda configurada.
+2.  **Capa Pipeline:** Al estar diseñado de forma genérica, `pipeline.py`
+    - 🧱 **Depth Analyzer**: Mapeo de muros de liquidez y detección de Spoofing (>25k USDT).
+    - 🧭 **Microstructure Engine**: MPI Evolution con detección de Liquidez Fantasma.
+    - 🚢 **Survival Analysis**: Cálculo de rentabilidad neta basada en costos configurables.
+    - 🤖 **Agent Ready (MCP)**: Servidor nativo para conexión con agentes autónomos.
 3.  **Capa Bot:** Los comandos genéricos como `/spread [MONEDA]` resuelven el código dinámicamente. El usuario puede forzar cualquier par con `/spread MXN` incluso sin botones en el teclado interactivo.
 4.  **Capa Notificador:** El sistema de alertas detecta el código ISO y visualiza la bandera correspondiente si se define en el mapeo de `notifier.py`.
 

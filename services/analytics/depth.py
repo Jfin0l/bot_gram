@@ -7,7 +7,7 @@ import hashlib
 import numpy as np
 
 
-def handle_depth(args: List[str], pair: str = 'USDT-COP') -> str:
+def handle_depth(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
     """Análisis de profundidad de mercado, deslizamiento y muros de liquidez."""
     rw = get_global()
     if not rw:

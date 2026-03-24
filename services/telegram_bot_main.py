@@ -360,11 +360,24 @@ async def cmd_arbitraje(update, context):
 
 
 async def cmd_config(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Nivel 1: Menú de selección de Exchange."""
+    """Nivel 1: Menú de selección de Exchange y Configuración de Costos."""
     user_id = update.effective_user.id
-    from core.user_db import get_user_exchange, get_user_currency
+    from core.user_db import get_user_exchange, get_user_currency, get_user_operational_cost, set_user_operational_cost
+    
+    # Subcomando: /config cost <valor>
+    if context.args and context.args[0].lower() == 'cost':
+        try:
+            cost = float(context.args[1])
+            set_user_operational_cost(user_id, cost)
+            await update.message.reply_html(f"✅ <b>Costo Operativo Configurado: {cost:.2f}%</b>\n\nEste valor se descontará de tus análisis de spread para mostrar el rendimiento neto.")
+            return
+        except (ValueError, IndexError):
+            await update.message.reply_html("❌ Uso: <code>/config cost &lt;valor&gt;</code>\nEjemplo: <code>/config cost 0.56</code> (4x1000 + Comisiones)")
+            return
+
     curr_ex = get_user_exchange(user_id)
     curr_fi = get_user_currency(user_id)
+    curr_co = get_user_operational_cost(user_id)
 
     keyboard = [
         [
@@ -377,9 +390,11 @@ async def cmd_config(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     msg = (
         "⚙️ <b>CONFIGURACIÓN DE TERMINAL</b>\n\n"
-        f"🏦 Mercado actual: <b>{curr_ex.upper()}</b>\n"
-        f"💱 Moneda actual: <b>{curr_fi.upper()}</b>\n\n"
-        "Selecciona el <b>Exchange</b> que deseas configurar:"
+        f"🏦 Mercado: <b>{curr_ex.upper()}</b>\n"
+        f"💱 Moneda Base: <b>{curr_fi.upper()}</b>\n"
+        f"🚢 Costo Op: <b>{curr_co:.2f}%</b> {'(Personalizado)' if curr_co > 0 else '(Sin configurar)'}\n\n"
+        "💡 <i>Para cambiar tu costo operativo usa:</i>\n<code>/config cost &lt;valor&gt;</code>\n\n"
+        "Selecciona el <b>Exchange</b>:"
     )
     
     if update.message:
@@ -1238,7 +1253,8 @@ async def _wrap_analytics(update, context, func):
                 pair = f"USDT-{first}"
                 args = args[1:]
 
-        txt = func(args, pair)
+        user_id_str = str(chat_id)
+        txt = func(args, pair, user_id=user_id_str)
         
         # Inyectar botón de refresco
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup

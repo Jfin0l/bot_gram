@@ -299,14 +299,23 @@ class RamWindow:
                 merchant_still_active = prev_ad.merchant_id in merchants_in_market
                 if merchant_still_active:
                     delta = prev_ad.quantity
+                elif prev_ad.quantity > 25000:
+                    # SPOOFING DETECTION: Grande desaparece sin rastro (Capa 4.2)
+                    # LÓGICA: Si desaparece un muro de >25k sin indicios de consumo, se marca como Spoofing/Ghost.
+                    current_snap.metadata['spoofing_events'] = current_snap.metadata.get('spoofing_events', 0) + 1
             
             if delta > 0:
+                # Segmentación de Ticket (v4.2)
+                # Distingue entre Remesas (Retail) y Arbitraje Institucional
+                ticket_type = 'RETAIL' if delta < 500 else 'INSTITUTIONAL' if delta > 5000 else 'MEDIUM'
+                
                 hist.append({
                     'ts': ts,
                     'side': prev_ad.side,
                     'pos_block': pos_block,
                     'delta': delta,
-                    'price': prev_ad.price
+                    'price': prev_ad.price,
+                    'ticket': ticket_type
                 })
                 # Update Net Rotation (Surplus)
                 current_snap.metadata['delta_surplus'] = current_snap.metadata.get('delta_surplus', 0.0) + (delta if prev_ad.side == 'buy' else -delta)
@@ -333,11 +342,13 @@ class RamWindow:
             
         total_rotated = {'buy': 0.0, 'sell': 0.0}
         blocks = {'buy': defaultdict(float), 'sell': defaultdict(float)}
+        tickets = {'buy': defaultdict(float), 'sell': defaultdict(float)} # Segmentación ticket
         
         for item in hist:
             side = item['side']
             total_rotated[side] += item['delta']
             blocks[side][item['pos_block']] += item['delta']
+            tickets[side][item.get('ticket', 'MEDIUM')] += item['delta']
             
         # Delta Surplus Real: Suma neta de rotación (Buy - Sell) en la ventana actual
         delta_surplus = total_rotated['buy'] - total_rotated['sell']
@@ -357,6 +368,8 @@ class RamWindow:
             "pair": pair,
             "total_rotated": total_rotated,
             "blocks": blocks,
+            "tickets": tickets,
+            "spoofing_detected": latest_snap.metadata.get('spoofing_events', 0) > 0,
             "delta_surplus": round(delta_surplus, 2),
             "velocity_usdt_min": {side: total_rotated[side] / (duration_sec / 60) for side in ['buy', 'sell']}, # Velocidad USDT/min
             "ratio": {side: total_rotated[side] / (exposed[side] or 1) for side in ['buy', 'sell']},

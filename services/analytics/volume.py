@@ -4,12 +4,12 @@ from core.ram_window import get_global
 from core.processor import format_vol, ai_meta
 from datetime import datetime
 
-def handle_volume(args: List[str], pair: str = 'USDT-COP') -> str:
+def handle_volume(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
     """Análisis de volumen y rotación (Smart Money)."""
     token = (" ".join(args)).strip().lower() if args else ''
     
     if token == 'flow':
-        return handle_volume_flow(pair)
+        return handle_volume_flow(pair, user_id=user_id)
 
     return _handle_volume_static(pair)
 
@@ -84,7 +84,7 @@ def _handle_volume_static(pair: str) -> str:
 
     return "\n".join(lines) + ai_meta(meta)
 
-def handle_volume_flow(pair: str) -> str:
+def handle_volume_flow(pair: str, user_id: str = None) -> str:
     """Análisis de Rotación de Flujo Real (v3.1)."""
     rw = get_global()
     if not rw: return "⚠️ RAM no disponible."
@@ -110,8 +110,19 @@ def handle_volume_flow(pair: str) -> str:
         f"• Buy Flow:  <b>{format_vol(velocity['buy'])}</b>",
         f"• Sell Flow: <b>{format_vol(velocity['sell'])}</b>",
         "",
-        f"📊 <b>Distribución por Posición:</b>",
+        f"🎫 <b>Segmentación por Ticket (Rotación):</b>",
     ]
+
+    for side in ['buy', 'sell']:
+        t = flow.get('tickets', {}).get(side, {})
+        side_l = "Compra" if side == 'buy' else "Venta"
+        retail = t.get('RETAIL', 0)
+        inst = t.get('INSTITUTIONAL', 0)
+        total = sum(t.values()) or 1
+        lines.append(f"• {side_l}: Retail {retail/total*100:>2.0f}% | Inst {inst/total*100:>2.0f}%")
+
+    lines.append("")
+    lines.append(f"📊 <b>Distribución por Posición:</b>")
 
     # Visual Distribution por bloques
     for b in range(1, 11): 

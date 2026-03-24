@@ -13,11 +13,14 @@ La terminal opera bajo el principio de **Abstracción de Símbolo**. No existen 
 
 ---
 
-## 2. Market Pressure Index (MPI)
+## 2. Market Pressure Index (MPI) - v4.2 Evolution
 
-El MPI es el "termómetro" de la competencia. Se calcula sobre los últimos 60 minutos de datos mediante 4 pilares normalizados (0-1):
+El MPI es el "termómetro" de la competencia. Se calcula sobre los últimos 60 minutos de datos mediante 5 pilares normalizados (0-1):
 
 ### A. Compresión de Spread (Sc)
+...
+### E. Ghost Liquidity Penalty (v4.2)
+Penalización de **15 puntos** si el motor detecta **Spoofing**: Muros de $>25,000$ USDT que desaparecen sin rastro de consumo (anuncio cancelado justo antes de ser alcanzado).
 Mide qué tan cerca están las puntas de compra y venta comparado con su promedio histórico.
 *   **Lógica:** Si el spread actual es < 50% del promedio del día, indica una guerra de precios inminente.
 
@@ -41,11 +44,33 @@ Es la métrica más valiosa para el trader. A diferencia del volumen estático (
 
 1.  **Snapshot Diff:** Comparamos el `Snapshot_T` con el `Snapshot_T-1`.
 2.  **Price Delta Filter:** Si el precio de un anuncio se mantiene estable pero su volumen disminuye, el sistema lo registra como **Consumo/Rotación**.
-3.  **Inventory Tracking:** Si un anuncio desaparece pero el mercante sigue activo con otro precio, se asume **Ejecución Total**.
+4. **Inventory Tracking:** Si un anuncio desaparece pero el mercante sigue activo con otro precio, se asume **Ejecución Total**.
+
+### 3.1 Segmentación de flujo por Ticket (v4.2)
+Clasifica el flujo real entre:
+*   **RETAIL**: Operaciones $<500$ USDT (Remesas).
+*   **INSTITUTIONAL**: Operaciones $>5,000$ USDT (Arbitraje de gran capital).
 
 ---
 
-## 4. Clasificación de Participantes (Fingerprinting)
+## 4. Effective Depth Velocity (EDV) - v4.2
+
+Segmentación del Order Book para encontrar el `Optimal_Rank`:
+*   **Rango A (1-10):** Alta competitividad, baja latencia.
+*   **Rango B (11-40):** Liquidez estable, menor presión de refresco.
+*   **Rango C (41-100):** Profundidad de reserva.
+
+---
+
+## 5. Survival Analysis (Net Profitability)
+
+Cálculo de rentabilidad real basado en el costo operativo configurado por el usuario:
+$$Survival\_Spread = (Spread\_Bruto) - (Costo\_Usuario\%)$$
+Permite prever si una posición es rentable tras impuestos (ej: 4x1000) y comisiones de exchange.
+
+---
+
+## 6. Clasificación de Participantes (Fingerprinting)
 
 El sistema identifica a los competidores mediante su comportamiento:
 

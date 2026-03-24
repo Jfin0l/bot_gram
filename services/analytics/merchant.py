@@ -362,7 +362,7 @@ def _build_merchant_profile(name: str, pair: str) -> str:
     return "\n".join(lines) + ai_meta(meta)
 
 
-def handle_merchant(args: List[str], pair: str = 'USDT-COP') -> str:
+def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
     """
     Procesa comandos /merchant.
 

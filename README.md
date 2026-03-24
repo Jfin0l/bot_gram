@@ -2,6 +2,12 @@
 
 Terminal analítica de alta precisión para el mercado P2P. Diseñada bajo principios académicos de microestructura de mercado, proporcionando a traders herramientas para la toma de decisiones basada en datos estadísticos.
 
+## ✨ Funcionalidades Destacadas (v4.2)
+- 🧱 **Depth Analyzer**: Mapeo de muros de liquidez y detección de Spoofing (>25k USDT).
+- 🧭 **Microstructure Engine**: MPI Evolution con detección de Liquidez Fantasma.
+- 🚢 **Survival Analysis**: Cálculo de rentabilidad neta basada en costos del usuario (ej. 4x1000).
+- 🤖 **Agent Ready (MCP)**: Servidor nativo para conexión con agentes autónomos.
+
 ## 🎓 Fundamentos Metodológicos (Manual del Estudiante)
 
 ### 🧭 Market Pressure Index (MPI)

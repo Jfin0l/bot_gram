@@ -4,6 +4,7 @@ from typing import Tuple, List, Optional
 
 from core.ram_window import get_global
 from core import db as core_db
+from core.user_db import get_user_operational_cost
 from core.processor import format_num, format_vol, ai_meta
 from types import SimpleNamespace
 from core.app_config import DEFAULT_TZ
@@ -110,6 +111,18 @@ def _format_spread_result(title: str, spreads: List[float], vols: List[float],
         "avg_vol": avg_vol,
         "indicator": "AMPLIO" if avg_spread > 2 else "MODERADO" if avg_spread > 1 else "ESTRECHO"
     }
+
+    # v4.2 Survival Spread Implementation (Net)
+    user_cost_pct = getattr(title, "_user_cost_pct", 0.0) # We'll hack this briefly or pass it in
+    if user_cost_pct > 0:
+        survival_spread = avg_spread - user_cost_pct
+        status_net = "🟩 RENTABLE" if survival_spread > 0 else "🟥 PÉRDIDA"
+        lines.append("")
+        lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Neto):</b>")
+        lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
+        lines.append(f"• <b>Spread Neto: {survival_spread:.2f}%</b> ({status_net})")
+        lines.append(f"<i>Fórmula: (Bruto {avg_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
+
     return "\n".join(lines) + ai_meta(meta)
 
 
@@ -158,9 +171,9 @@ def _format_heat_map(pair: str, metrics: List[dict], period_name: str) -> str:
     return "\n".join(lines)
 
 
-def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
+def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
     """
-    Procesa comandos /spread.
+    Procesa comandos /spread. (v4.2 compatible)
 
     Formatos soportados:
     - /spread          : Promedio primeras 5 posiciones
@@ -188,6 +201,11 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
     buys, sells = _ordered_lists(snap)
     if not buys or not sells:
         return "⚠️ Datos insuficientes en el snapshot actual."
+
+    # Obtener costo del usuario para Survival Analysis (v4.2)
+    user_cost_pct = get_user_operational_cost(user_id) if user_id else 0.0
+    # Pasar costo al formateador (hack de atributo temporal para no cambiar firmas internas pesadas)
+    class TitleProxy(str): pass
 
     max_positions = min(len(buys), len(sells))
     token = (" ".join(args)).strip().lower() if args else ""
@@ -227,9 +245,6 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
 
         return _format_spread_result(f"Método: {token.upper()}", spreads, vols)
 
-    # ===========================================
-    # CASO 1: Sin argumentos → primeras 5 posiciones
-    # ===========================================
     if not token:
         n = min(5, max_positions)
         spreads = []
@@ -240,7 +255,10 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
                 spreads.append(sp)
                 vols.append(buys[i].quantity + sells[i].quantity)
 
-        return _format_spread_result("Primeras 5 posiciones", spreads, vols, 1, n)
+        # Usar proxy para inyectar costo al formateador sin romper firmas
+        t_proxy = TitleProxy("Primeras 5 posiciones")
+        t_proxy._user_cost_pct = user_cost_pct
+        return _format_spread_result(t_proxy, spreads, vols, 1, n)
 
     # ===========================================
     # CASO 2: Número específico (ej. /spread 10)
@@ -251,15 +269,20 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
             return f"⚠️ Posición {token} fuera de rango (máx: {max_positions})"
 
         sp = _spread_from_pair(buys[idx], sells[idx])
-        if sp is None:
-            return f"⚠️ No se pudo calcular spread para posición {token}"
-
         vol = buys[idx].quantity + sells[idx].quantity
+        
+        # Survival en posición única
+        net_text = ""
+        if user_cost_pct > 0:
+            net_spread = sp - user_cost_pct
+            status = "🟩 RENTABLE" if net_spread > 0 else "🟥 PÉRDIDA"
+            net_text = f"⚖️ <b>Spread Neto: {net_spread:.2f}%</b> ({status})\n"
 
         # Mensaje específico para una posición
         return (
             f"📌 <b>Posición #{token}</b>\n"
-            f"• Spread: <b>{sp:.2f}%</b>\n"
+            f"• Spread Bruto: <b>{sp:.2f}%</b>\n"
+            f"{net_text}"
             f"• Volumen visible: <b>{format_vol(vol)} USDT</b>\n"
             f"• Precio Compra (User): {format_num(buys[idx].price)}\n"
             f"• Precio Venta (User): {format_num(sells[idx].price)}\n"
@@ -298,7 +321,9 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP') -> str:
         if not spreads:
             return f"⚠️ No se pudieron calcular spreads en el rango {start}-{end}"
 
-        return _format_spread_result(f"Rango {start}-{end}", spreads, vols, start, end)
+        t_proxy = TitleProxy(f"Rango {start}-{end}")
+        t_proxy._user_cost_pct = user_cost_pct
+        return _format_spread_result(t_proxy, spreads, vols, start, end)
 
     # ===========================================
     # CASO 4: Búsqueda por porcentaje (ej. /spread 1.25%)

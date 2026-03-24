@@ -60,7 +60,8 @@ def init_user_db():
             user_id TEXT PRIMARY KEY,
             currency TEXT DEFAULT 'COP',
             exchange TEXT DEFAULT 'binance',
-            tier TEXT DEFAULT 'FREE'
+            tier TEXT DEFAULT 'FREE',
+            operational_cost_pct REAL DEFAULT 0.0
         )
         """
     )
@@ -99,6 +100,11 @@ def init_user_db():
 
     try:
         cur.execute("ALTER TABLE user_preferences ADD COLUMN tier TEXT DEFAULT 'FREE'")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cur.execute("ALTER TABLE user_preferences ADD COLUMN operational_cost_pct REAL DEFAULT 0.0")
     except sqlite3.OperationalError:
         pass
 
@@ -388,6 +394,31 @@ def set_user_tier(user_id: str, tier: str):
             "INSERT INTO user_preferences (user_id, tier) VALUES (?, ?) "
             "ON CONFLICT(user_id) DO UPDATE SET tier=excluded.tier",
             (str(user_id), tier.upper())
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+def get_user_operational_cost(user_id: str) -> float:
+    """Retorna el costo operativo (%) del usuario, default 0.0."""
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT operational_cost_pct FROM user_preferences WHERE user_id = ?", (str(user_id),))
+        row = cur.fetchone()
+        return row[0] if row and row[0] is not None else 0.0
+    finally:
+        conn.close()
+
+def set_user_operational_cost(user_id: str, cost: float):
+    """Establece el costo operativo (%) del usuario."""
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "INSERT INTO user_preferences (user_id, operational_cost_pct) VALUES (?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET operational_cost_pct=excluded.operational_cost_pct",
+            (str(user_id), float(cost))
         )
         conn.commit()
     finally:
