@@ -1087,3 +1087,88 @@ async def cmd_purge_autos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_html("🔥 <b>¡TABLA DE AUTOMATIZACIONES PURGADA!</b>\n\nTodas las tareas activas han sido eliminadas permanentemente.")
 
 
+
+
+async def _wrap_analytics(update, context, func):
+    chat_id = update.effective_chat.id
+    args = context.args or []
+    
+    cmd_name = update.message.text.split()[0].lower().replace("/", "") if (update.message and update.message.text) else ""
+    if not args and cmd_name in ["spread", "volume", "market", "merchant"]:
+        from telegram import CallbackQuery
+        class FakeQuery:
+            def __init__(self, data): self.data = data
+            async def answer(self): pass
+            async def edit_message_text(self, **kwargs):
+                await context.bot.send_message(chat_id=chat_id, **kwargs)
+        
+        fake_update = type("obj", (object,), {"callback_query": FakeQuery(f"menu_{cmd_name}")})
+        await cb_menu_router(fake_update, context) # cb_menu_router is in commands.py
+        return
+
+    await context.bot.send_message(chat_id=chat_id, text="⏳ Procesando...")
+    try:
+        from core.user_db import get_user_currency
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        from telegram.constants import ParseMode
+        user_curr = get_user_currency(chat_id)
+        pair = f"USDT-{user_curr}"
+
+        if args:
+            first = args[0].upper()
+            reserved = ("DIA", "TOP", "BUY", "SELL", "BOTS", "AUTO", "LIQUID", "STABLE", "MARKET", "FLOW", "MURO")
+            if ("/" in first or "-" in first) and any(c.isalpha() for c in first):
+                pair = first
+                args = args[1:]
+            elif len(first) == 3 and first not in reserved:
+                pair = f"USDT-{first}"
+                args = args[1:]
+
+        user_id_str = str(chat_id)
+        txt = func(args, pair, user_id=user_id_str)
+        
+        btn_action = f"run_{cmd_name}" if cmd_name else "menu_start"
+        keyboard = [[InlineKeyboardButton("🔄 Refrescar", callback_data=btn_action)]]
+        
+        await context.bot.send_message(
+            chat_id=chat_id, 
+            text=txt, 
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception(f"Error en analytics command: {e}")
+        await context.bot.send_message(chat_id=chat_id, text=f"❌ Error: {e}")
+
+from services.users.manager import rate_limited
+from services.analytics.spread import handle_spread
+from services.analytics.merchant import handle_merchant
+from services.analytics.volatility import handle_volatility
+from services.analytics.volume import handle_volume
+from services.analytics.depth import handle_depth
+from services.analytics.microstructure import handle_market
+
+@rate_limited("/spread")
+async def cmd_spread(update, context):
+    await _wrap_analytics(update, context, handle_spread)
+
+@rate_limited("/merchant")
+async def cmd_merchant(update, context):
+    await _wrap_analytics(update, context, handle_merchant)
+
+@rate_limited("/volatilidad")
+async def cmd_volatilidad(update, context):
+    await _wrap_analytics(update, context, handle_volatility)
+
+@rate_limited("/volume")
+async def cmd_volume(update, context):
+    await _wrap_analytics(update, context, handle_volume)
+
+@rate_limited("/depth")
+async def cmd_depth(update, context):
+    await _wrap_analytics(update, context, handle_depth)
+
+@rate_limited("/market")
+async def cmd_market(update, context):
+    await _wrap_analytics(update, context, handle_market)
