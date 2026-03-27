@@ -33,9 +33,8 @@ except Exception:
 from core.detectors.persistence import process_ad_persistence
 
 
-@dataclass
+@dataclass(slots=True)
 class Ad:
-    __slots__ = ('price', 'quantity', 'merchant', 'side', 'min_limit', 'max_limit', 'payment_method', 'merchant_id', 'ad_id')
     price: float
     quantity: float
     merchant: str
@@ -47,9 +46,8 @@ class Ad:
     ad_id: str = "N/A"
 
 
-@dataclass
+@dataclass(slots=True)
 class Snapshot:
-    __slots__ = ('timestamp', 'pair', 'exchange', 'ads', 'metadata')
     timestamp: datetime
     pair: str
     exchange: str = "binance"
