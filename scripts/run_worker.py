@@ -6,7 +6,6 @@ from typing import Optional
 from core.scheduler import start_scheduler
 from core.app_config import CONFIG
 from core import ram_window, aggregator
-from adapters import binance_p2p
 
 logger = logging.getLogger(__name__)
 
