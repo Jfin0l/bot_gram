@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime
-from core import fetcher, snapshot
+from core import snapshot
 
 log = logging.getLogger(__name__)
 
@@ -22,12 +22,7 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
 
     sched = BackgroundScheduler()
 
-    def job_fetch():
-        log.info(f"[{datetime.utcnow().isoformat()}] Scheduler: Ejecutando fetch_and_store")
-        try:
-            fetcher.fetch_and_store()
-        except Exception as e:
-            log.exception(f"Error en job_fetch: {e}")
+
 
     def job_snapshot():
         log.info(f"[{datetime.utcnow().isoformat()}] Scheduler: Ejecutando create_and_store_snapshots")
@@ -87,7 +82,6 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
         except Exception as e:
             log.exception(f"Error en job_collect_spread: {e}")
 
-    sched.add_job(job_fetch, "interval", seconds=fetch_interval, id="fetch_job")
     sched.add_job(job_snapshot, "interval", seconds=snapshot_interval, id="snapshot_job")
     sched.add_job(job_merchant_stats, "interval", hours=1, id="merchant_stats_job")
     sched.add_job(job_collect_spread, "interval", hours=1, id="spread_history_job")

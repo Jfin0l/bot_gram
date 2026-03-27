@@ -4,6 +4,23 @@ from pathlib import Path
 from datetime import datetime, timezone
 import logging
 
+
+import threading
+_local_db_state = threading.local()
+
+def get_db_connection(timeout=30):
+    conn = getattr(_local_db_state, 'conn', None)
+    if conn is None:
+        conn = get_db_connection()
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+        except Exception:
+            pass
+        _local_db_state.conn = conn
+    return conn
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "data" / "p2p_data.db"
 logger = logging.getLogger(__name__)
@@ -11,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 def init_user_db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     cur.execute(
         """
@@ -109,11 +126,11 @@ def init_user_db():
         pass
 
     conn.commit()
-    conn.close()
+    pass # conn.close()
 
 
 def log_usage(user_id: str, command: str, result: str, response_time: float = 0.0, details: dict = None):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     det_json = json.dumps(details, ensure_ascii=False) if details else None
@@ -126,22 +143,22 @@ def log_usage(user_id: str, command: str, result: str, response_time: float = 0.
     except Exception as e:
         logger.error(f"Error guardando log de uso: {e}")
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def is_blacklisted(user_id: str) -> bool:
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute("SELECT 1 FROM blacklist WHERE user_id = ?",
                     (str(user_id),))
         return cur.fetchone() is not None
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def set_blacklist_status(user_id: str, ban: bool, reason: str = ""):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         if ban:
@@ -153,12 +170,12 @@ def set_blacklist_status(user_id: str, ban: bool, reason: str = ""):
                         (str(user_id),))
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def add_to_waitlist(user_id: str) -> int:
     """Añade a la waitlist de hoy si no está. Retorna la posición."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     today = datetime.now(timezone.utc).isoformat()[:10]
     ts = datetime.now(timezone.utc).isoformat()
@@ -177,12 +194,12 @@ def add_to_waitlist(user_id: str) -> int:
         logger.error(f"Error add_to_waitlist: {e}")
         return -1
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def get_next_in_waitlist() -> str:
     """Obtiene el user_id del siguiente en waitlist o None. Lo marca como PROMOTED."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     today = datetime.now(timezone.utc).isoformat()[:10]
     try:
@@ -201,19 +218,19 @@ def get_next_in_waitlist() -> str:
         logger.error(f"Error get_next_in_waitlist: {e}")
         return None
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def is_user_vip(user_id: str) -> bool:
     """Verifica si el usuario tiene una excepción activa (VIP)."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     now = datetime.now(timezone.utc).isoformat()
     try:
         cur.execute("SELECT 1 FROM user_exceptions WHERE user_id = ? AND expiration > ?", (str(user_id), now))
         return cur.fetchone() is not None
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def set_user_exception(user_id: str, days: int = 0, exc_type: str = "PROMO"):
@@ -221,7 +238,7 @@ def set_user_exception(user_id: str, days: int = 0, exc_type: str = "PROMO"):
     Agrega una excepción temporal al usuario. 
     Si days=0 se asume permanente (ej. Admin), pero se guarda como fecha lejana.
     """
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     # Si days es 0 o muy grande (admin), ponemos año 2099
@@ -237,7 +254,7 @@ def set_user_exception(user_id: str, days: int = 0, exc_type: str = "PROMO"):
         )
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user: int = 15) -> tuple[bool, str]:
@@ -251,7 +268,7 @@ def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user:
     if is_user_vip(user_id):
         return True, "VIP"
         
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     today_prefix = datetime.now(timezone.utc).isoformat()[:10]
 
@@ -317,12 +334,12 @@ def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user:
         logger.error(f"Error verificando límites: {e}")
         return True, "ERROR_ALLOW"
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def get_user_currency(user_id: str) -> str:
     """Retorna la moneda preferida del usuario, default 'COP'."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute(
@@ -330,12 +347,12 @@ def get_user_currency(user_id: str) -> str:
         row = cur.fetchone()
         return row[0] if row else "COP"
     finally:
-        conn.close()
+        pass # conn.close()
 
 
 def set_user_currency(user_id: str, currency: str):
     """Establece la moneda preferida del usuario."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute(
@@ -346,22 +363,22 @@ def set_user_currency(user_id: str, currency: str):
              cur.execute("INSERT INTO user_preferences (user_id, currency) VALUES (?, ?)", (str(user_id), currency.upper()))
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()
 
 def get_user_exchange(user_id: str) -> str:
     """Retorna el exchange preferido del usuario, default 'binance'."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute("SELECT exchange FROM user_preferences WHERE user_id = ?", (str(user_id),))
         row = cur.fetchone()
         return row[0] if row and row[0] else "binance"
     finally:
-        conn.close()
+        pass # conn.close()
 
 def set_user_exchange(user_id: str, exchange: str):
     """Establece el exchange preferido del usuario."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute(
@@ -371,22 +388,22 @@ def set_user_exchange(user_id: str, exchange: str):
         )
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()
 
 def get_user_tier(user_id: str) -> str:
     """Retorna el tier del usuario (FREE, PRO, WHALE, ADMIN)."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute("SELECT tier FROM user_preferences WHERE user_id = ?", (str(user_id),))
         row = cur.fetchone()
         return row[0] if row and row[0] else "FREE"
     finally:
-        conn.close()
+        pass # conn.close()
 
 def set_user_tier(user_id: str, tier: str):
     """Establece el tier del usuario."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     try:
@@ -397,22 +414,22 @@ def set_user_tier(user_id: str, tier: str):
         )
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()
 
 def get_user_operational_cost(user_id: str) -> float:
     """Retorna el costo operativo (%) del usuario, default 0.0."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute("SELECT operational_cost_pct FROM user_preferences WHERE user_id = ?", (str(user_id),))
         row = cur.fetchone()
         return row[0] if row and row[0] is not None else 0.0
     finally:
-        conn.close()
+        pass # conn.close()
 
 def set_user_operational_cost(user_id: str, cost: float):
     """Establece el costo operativo (%) del usuario."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         cur.execute(
@@ -422,13 +439,13 @@ def set_user_operational_cost(user_id: str, cost: float):
         )
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()
 
 # --- Automatizaciones (Scheduled Tasks) ---
 
 def add_scheduled_task(user_id: str, command: str, options: str, interval: int) -> int:
     """Guarda una nueva tarea programada. Si ya existe una igual para ese usuario, la actualiza (prevención de clones)."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     try:
@@ -459,22 +476,22 @@ def add_scheduled_task(user_id: str, command: str, options: str, interval: int) 
             conn.commit()
             return last_id
     finally:
-        conn.close()
+        pass # conn.close()
 
 def get_user_tasks(user_id: str):
     """Retorna lista de tareas de un usuario."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
     try:
         cur.execute("SELECT * FROM scheduled_tasks WHERE user_id = ?", (str(user_id),))
         return [dict(r) for r in cur.fetchall()]
     finally:
-        conn.close()
+        pass # conn.close()
 
 def delete_task(task_id: int, user_id: str = None) -> bool:
     """Borra una tarea. Si se pasa user_id, se verifica propiedad."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     try:
         if user_id:
@@ -485,26 +502,26 @@ def delete_task(task_id: int, user_id: str = None) -> bool:
         conn.commit()
         return success
     finally:
-        conn.close()
+        pass # conn.close()
 
 def get_all_active_tasks():
     """Retorna todas las tareas para re-agendar al reiniciar."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
     try:
         cur.execute("SELECT * FROM scheduled_tasks")
         return [dict(r) for r in cur.fetchall()]
     finally:
-        conn.close()
+        pass # conn.close()
 
 def update_task_last_run(task_id: int):
     """Actualiza timestamp de última ejecución."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     ts = datetime.now(timezone.utc).isoformat()
     try:
         cur.execute("UPDATE scheduled_tasks SET last_run = ? WHERE id = ?", (ts, task_id))
         conn.commit()
     finally:
-        conn.close()
+        pass # conn.close()

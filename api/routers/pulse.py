@@ -103,6 +103,7 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
             # Agrupar por hora para el heatmap
             cur.execute(
                 "SELECT strftime('%Y-%m-%dT%H:00:00', timestamp) as hr, AVG(spread_pct) "
+                "FROM spread_analysis "
                 "WHERE pair = ? AND timestamp > ? GROUP BY hr ORDER BY hr ASC",
                 (pair, cutoff)
             )

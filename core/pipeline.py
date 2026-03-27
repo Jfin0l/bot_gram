@@ -159,17 +159,6 @@ def _build_data_structure(fiats_data: dict, config: dict):
     return res
 
 
-def build_data_from_db(config: dict):
-    """Construye el mismo diccionario de salida que antes, pero leyendo la última entrada guardada."""
-    fiats = list(config.get("monedas", {}).keys()) or ["COP", "VES"]
-    fiats_data = {}
-    for fiat in fiats:
-        fiats_data[fiat] = {}
-        for tt in ("BUY", "SELL"):
-            rows = db.fetch_latest_raw(exchange=None, fiat=fiat, trade_type=tt, limit=1)
-            fiats_data[fiat][tt.lower()] = rows[0]["raw"] if rows else []
-
-    return _build_data_structure(fiats_data, config)
 
 
 def build_data_from_ram(config: dict):

@@ -3,7 +3,7 @@ import pytz
 from datetime import datetime
 from core import pipeline, db
 from core.processor import format_num, format_vol, ai_meta
-from config import BOT_TOKEN, CHAT_ID, OWNER_ID, log
+from core.app_config import BOT_TOKEN, CHAT_ID, OWNER_ID, log
 try:
     from apscheduler.schedulers.background import BackgroundScheduler
 except Exception:

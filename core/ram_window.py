@@ -4,8 +4,13 @@ from collections import deque, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional, Callable, Tuple
-import threading
 import traceback
+import logging
+import concurrent.futures
+
+from core.app_config import WINDOW_SECONDS
+
+logger = logging.getLogger(__name__)
 
 # detectors (optional imports)
 try:
@@ -30,6 +35,7 @@ from core.detectors.persistence import process_ad_persistence
 
 @dataclass
 class Ad:
+    __slots__ = ('price', 'quantity', 'merchant', 'side', 'min_limit', 'max_limit', 'payment_method', 'merchant_id', 'ad_id')
     price: float
     quantity: float
     merchant: str
@@ -43,6 +49,7 @@ class Ad:
 
 @dataclass
 class Snapshot:
+    __slots__ = ('timestamp', 'pair', 'exchange', 'ads', 'metadata')
     timestamp: datetime
     pair: str
     exchange: str = "binance"
@@ -94,14 +101,15 @@ class MetricsCache:
 
 
 class RamWindow:
-    def __init__(self, window_seconds: int = 6 * 3600):
-        self.window_seconds = window_seconds
+    def __init__(self, window_seconds: int = None):
+        self.window_seconds = window_seconds if window_seconds is not None else WINDOW_SECONDS
         self.snapshots: deque[Snapshot] = deque()
         self.pair_index: Dict[str, deque[Snapshot]] = {}
         self.merchant_index: Dict[str, deque[Tuple[datetime, Ad]]] = {}
         self.cache_metrics: Dict[str, MetricsCache] = {}
         self.lock = threading.RLock()
         self._stop_event = threading.Event()
+        self.detectors_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
         self._compaction_interval = 60
         self._aggregator_thread: Optional[threading.Thread] = None
         self.on_update_callbacks: List[Callable] = []
@@ -165,8 +173,7 @@ class RamWindow:
             self._evict_old_locked()
             # run detectors in background to avoid blocking ingestion
             try:
-                t = threading.Thread(target=self._run_detectors, args=(pair, ts, snap), daemon=True)
-                t.start()
+                self.detectors_pool.submit(self._run_detectors, pair, ts, snap)
             except Exception:
                 pass
             
@@ -472,12 +479,13 @@ class RamWindow:
         self._stop_event.set()
         if self._aggregator_thread:
             self._aggregator_thread.join(timeout=1)
+        self.detectors_pool.shutdown(wait=False)
 
 
 # simple module-level singleton for convenience
 _GLOBAL_WINDOW: Optional[RamWindow] = None
 
-def init_global(window_seconds: int = 6 * 3600) -> RamWindow:
+def init_global(window_seconds: int = None) -> RamWindow:
     global _GLOBAL_WINDOW
     if _GLOBAL_WINDOW is None:
         _GLOBAL_WINDOW = RamWindow(window_seconds=window_seconds)

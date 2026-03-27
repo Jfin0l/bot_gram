@@ -1,6 +1,6 @@
 import json
 import statistics
-from config import fmt
+from core.app_config import fmt
 
 
 def format_num(val, dec=2):

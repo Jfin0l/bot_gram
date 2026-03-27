@@ -1,5 +1,5 @@
 from core import pipeline, db
-from config import log
+from core.app_config import log
 
 
 def create_and_store_snapshots(config):
