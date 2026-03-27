@@ -11,7 +11,7 @@ _local_db_state = threading.local()
 def get_db_connection(timeout=30):
     conn = getattr(_local_db_state, 'conn', None)
     if conn is None:
-        conn = get_db_connection()
+        conn = sqlite3.connect(DB_PATH, timeout=timeout)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
