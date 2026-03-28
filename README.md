@@ -2,10 +2,12 @@
 
 Terminal analítica de alta precisión para el mercado P2P. Diseñada bajo principios académicos de microestructura de mercado, proporcionando a traders herramientas para la toma de decisiones basada en datos estadísticos.
 
-## ✨ Funcionalidades Destacadas (v4.2)
+## ✨ Funcionalidades Destacadas (v4.5)
+- 🧠 **RAM Window Optimization**: Gestión eficiente de memoria usando `@dataclass(slots=True)` y retención ajustada a 3 horas, permitiendo correr en entornos de 1GB RAM.
+- 🧵 **Database Connection Pools**: Pool asíncrono seguro vía ThreadingLocal que elimina bloqueos (`database is locked`) y consolida escritura a largo plazo cada 10 minutos.
+- 📦 **Agnostic & Modular Ingestion**: Un único *scraper* multi-exchange unificado en `binance.py` y bot de Telegram altamente modularizado para fácil mantenimiento.
 - 🧱 **Depth Analyzer**: Mapeo de muros de liquidez y detección de Spoofing (>25k USDT).
 - 🧭 **Microstructure Engine**: MPI Evolution con detección de Liquidez Fantasma.
-- 🚢 **Survival Analysis**: Cálculo de rentabilidad neta basada en costos del usuario (ej. 4x1000).
 - 🤖 **Agent Ready (MCP)**: Servidor nativo para conexión con agentes autónomos.
 
 ## 🎓 Fundamentos Metodológicos (Manual del Estudiante)
@@ -81,7 +83,8 @@ graph TD
     W --> RAM[core/ram_window.py]
     W -- "POST /internal" --> API
 
-    BOT[services/telegram_bot_main.py] --> RAM
+    BOT[services/telegram_bot_main.py] --> HANDLERS[services/telegram/handlers/]
+    HANDLERS --> RAM
     
     API[api/main.py - FastAPI] --> PULSE[api/routers/pulse.py]
     

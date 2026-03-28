@@ -6,10 +6,11 @@ Este documento detalla la lógica científica detrás de la Terminal FastMoney, 
 
 La terminal opera bajo el principio de **Abstracción de Símbolo**. No existen condicionales internos para COP, VES o CLP en los motores de cálculo. Cualquier par inyectado en la `RAMWindow` (ej. `USDT-TRY`, `USDT-NGN`) es procesado bajo los mismos modelos matemáticos.
 
-### 1.1 Ingesta y Normalización
-1.  **Scraping:** El worker consulta el par definido en `app_config.py`.
-2.  **Ad Object:** Cada anuncio se convierte en un objeto estándar con `price`, `quantity`, `side`, y `merchant_id`.
-3.  **RAM Window:** Se almacena en un búfer circular (Deque) de 6 horas.
+### 1.1 Ingesta, Normalización y Defense System (v4.5)
+1.  **Scraping & Rate Limit Defense:** El worker consulta la liquidez del mercado a intervalos fijos y relajados de **60 segundos** (`ingest_interval`). Esto nos nutre de un flujo casi en tiempo real para el modelo predictivo, pero matemáticamente asegura **nunca** activar los limitadores de tráfico ("API Bans" o HTTP 429) de Binance u otros exchanges, pues el consumo de cuota de red es minúsculo en comparación con herramientas arcaicas.
+2.  **Storage Conservador:** Mientras el modelo en RAM vive minuto a minuto, el volcado a la base de datos histórica (`snapshot_interval`) se ejecuta apenas **cada 10 minutos** usando un Thread Pool. Esto salva el disco I/O de cuellos de botella (`database is locked`) y detiene la explosión de memoria.
+3.  **Ad Object Optimizados:** Cada anuncio se convierte en un objeto estándar (`price`, `quantity`, `side`, etc.) forzado por `@dataclass(slots=True)`, matando por completo la costosa asignación de diccionarios subyacentes de Python, reduciendo el peso de lectura drásticamente.
+4.  **RAM Window:** Se almacenan únicamente las últimas **3 horas** operativas (`RAM_WINDOW_HOURS`) usando búferes circulares de alta velocidad (Deque). Nada se estanca.
 
 ---
 

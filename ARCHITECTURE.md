@@ -28,10 +28,11 @@ Debido a que el Worker y la API viven en el mismo entorno de sistema pero operan
 
 El mayor desafío técnico es mantener el análisis de miles de anuncios en solo **1GB de RAM**. Las técnicas utilizadas son:
 
-*   **RAM Window (Deques):** En lugar de listas infinitas, se usan `collections.deque` con longitudes fijas (ej. 60 minutos). Los datos viejos se purgan automáticamente, liberando memoria instantáneamente.
-*   **Minified JSON API:** Los payloads de la API están comprimidos y minificados. No se envían nombres descriptivos largos en el JSON si un código de 2 letras basta.
-*   **SQLite for Long-term:** Los logs de uso y los históricos de 7 días no viven en RAM, sino en SQLite con índices agresivos para consultas de < 50ms.
-*   **Lazy Loading:** Los módulos de análisis complejos (NumPy, Scikit-learn) solo se cargan si el comando es disparado por un usuario.
+*   **RAM Window (Deques & Slots):** En lugar de listas infinitas, se usan `collections.deque` con longitudes fijas de `RAM_WINDOW_HOURS=3` horas. Las clases de datos (`Ad`, `Snapshot`) implementan nativamente `@dataclass(slots=True)` para eliminar el overhead de memoria (diccionarios dinámicos ocultos), ahorrando decenas de megabytes.
+*   **Thread Pools Seguros:** La inyección de eventos en RAM utiliza un `ThreadPoolExecutor` limitado, previniendo la concurrencia masiva (Thread Explosions) al procesar miles de compras y ventas.
+*   **SQLite Connection Pools:** El acceso a disco histórico utiliza un pool local (`threading.local()`) y optimización `WAL` sincronizada, evitando errores de `database is locked` y agilizando las lecturas/escrituras.
+*   **Minified JSON API:** Los payloads de la API están comprimidos y minificados. No se envían nombres descriptivos largos en el JSON si un código de 2 letras basta. Adicionalmente, se purgó el almacenamiento rudo de payloads de la base de datos para no colapsar el disco.
+*   **Lazy Loading:** Los módulos de análisis complejos solo se cargan si el comando es disparado por un usuario o por tareas programadas a intervalos conservadores.
 *   **Agnostic Data Pipeline:** El motor de captura y procesamiento (`pipeline.py`) desacopla la lógica analítica de los símbolos de moneda. Esto permite escalar a cualquier mercado P2P global modificando únicamente diccionarios de configuración en `app_config.py`.
 
 ## 4. Metodología de Escalado (Agnostic Scaling)
@@ -55,7 +56,8 @@ graph TD
     RW -->|MPI Calculation| AN[Analytics Engine]
     AN -->|Real-time Pulse| WS[WebSocket Stream]
     WS -->|Live Updates| DB[Web Dashboard]
-    RW -->|Periodic Save| SQL[SQLite DB]
-    TG[Telegram Bot] -->|Query| RW
-    TG -->|History Query| SQL
+    RW -->|Periodic Save| SQL[SQLite DB Connection Pool]
+    TG_HAND[services/telegram/handlers] -->|Query| RW
+    TG_MAIN[telegram_bot_main.py] --> TG_HAND
+    TG_HAND -->|History Query| SQL
 ```

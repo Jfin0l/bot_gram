@@ -201,15 +201,10 @@ async def cmd_tasa(update, context):
         data = None
         source_note = ""
 
-        # Try from RAM first
+        # Try from RAM
         data = pipeline.build_data_from_ram(CONFIG)
         if data:
             source_note = " (RAM)"
-        else:
-            # Fallback to DB
-            data = pipeline.build_data_from_db(CONFIG)
-            if data:
-                source_note = " (DB)"
 
         if not data or not data.get("tasas_remesas"):
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
@@ -234,8 +229,7 @@ async def cmd_cop(update, context):
     """Comando /COP."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(
-            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        data = pipeline.build_data_from_ram(CONFIG)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -255,8 +249,7 @@ async def cmd_ves(update, context):
     """Comando /VES."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(
-            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        data = pipeline.build_data_from_ram(CONFIG)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -276,8 +269,7 @@ async def cmd_clp(update, context):
     """Comando /CLP."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(
-            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        data = pipeline.build_data_from_ram(CONFIG)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -297,8 +289,7 @@ async def cmd_ars(update, context):
     """Comando /ARS."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(
-            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        data = pipeline.build_data_from_ram(CONFIG)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -318,8 +309,7 @@ async def cmd_arbitraje(update, context):
     """Comando /ARBITRAJE — Análisis de arbitraje."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(
-            CONFIG) or pipeline.build_data_from_db(CONFIG)
+        data = pipeline.build_data_from_ram(CONFIG)
         arb = data.get("arbitraje", {})
         remesas = data.get("tasas_remesas", {})
 
@@ -489,7 +479,7 @@ async def cmd_auto_on(update, context):
     # Job
     async def job_send_tasa(context):
         try:
-            data = pipeline.build_data_from_db(CONFIG)
+            data = pipeline.build_data_from_ram(CONFIG)
             msg = notifier.format_tasa(data)
             await context.bot.send_message(chat_id=CHAT_ID, text=msg, parse_mode=ParseMode.HTML)
             logger.info(f"Auto-tasa enviada a {CHAT_ID}")
