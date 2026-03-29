@@ -138,21 +138,23 @@ def _fetch_merchant_stats(merchant_name: str, pair: str) -> Optional[dict]:
     }
 
 
-def _search_merchants(query: str, limit: int = 10) -> List[str]:
-    """Busca merchants por nombre parcial (case insensitive)."""
+def _search_merchants(query: str, pair: str, limit: int = 10) -> List[str]:
+    """Busca merchants por nombre parcial (case insensitive) filtrados por exchange/par."""
     rw = get_global()
     if not rw:
         return []
 
     query = query.lower().lstrip('@')
-    matches = []
+    matches = set()
 
     with rw.lock:
-        for merchant in rw.merchant_index.keys():
-            if query in merchant.lower():
-                matches.append(merchant)
+        snaps = rw.pair_index.get(pair, [])
+        for snap in snaps[-50:]:  # Limitar a registros recientes para rendimiento
+            for ad in snap.ads:
+                if query in ad.merchant.lower():
+                    matches.add(ad.merchant)
 
-    return sorted(matches)[:limit]
+    return sorted(list(matches))[:limit]
 
 
 def _top_merchants(pair: str, side: Optional[str] = None, limit: int = 10) -> List[Tuple]:
@@ -165,17 +167,24 @@ def _top_merchants(pair: str, side: Optional[str] = None, limit: int = 10) -> Li
         lambda: {'vol_usdt': 0.0, 'sum_price': 0.0, 'count': 0, 'side': None})
 
     with rw.lock:
-        for merchant, ads_list in rw.merchant_index.items():
-            for ts, ad in ads_list:
-                if ts < cutoff:
+        snaps = rw.pair_index.get(pair, [])
+        for snap in snaps:
+            if snap.timestamp < cutoff:
+                continue
+            
+            # Usamos seen_ads para no sumar varias veces el volumen de un comerciante en el mismo snapshot
+            seen_ads = set()
+            for ad in snap.ads:
+                if (ad.merchant, ad.side) in seen_ads:
                     continue
-
+                seen_ads.add((ad.merchant, ad.side))
+                
                 if side and ad.side != side:
                     continue
 
                 usdt_volume = ad.quantity
 
-                stats = merchant_stats[merchant]
+                stats = merchant_stats[ad.merchant]
                 stats['vol_usdt'] += usdt_volume
                 stats['sum_price'] += ad.price
                 stats['count'] += 1
@@ -406,15 +415,20 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         
-        # Obtener los top según score y actividad reciente
+        exchange_prefix = pair.split('_')[0] + "\\_%"
+        
+        # Obtener los top según score y actividad reciente en SU exchange usando la tabla histórica (unión segura)
         cur.execute(
             """
-            SELECT nickname, automation_score, classification 
-            FROM merchant_registry 
-            WHERE automation_score > 60 OR classification IN ('ALTA', 'BOT/ALGORITMO')
-            ORDER BY automation_score DESC 
+            SELECT DISTINCT r.nickname, r.automation_score, r.classification 
+            FROM merchant_registry r
+            JOIN merchant_history h ON r.merchant_id = h.merchant_id
+            WHERE h.pair LIKE ? ESCAPE '\\' 
+              AND (r.automation_score > 60 OR r.classification IN ('ALTA', 'BOT/ALGORITMO'))
+            ORDER BY r.automation_score DESC 
             LIMIT 10
-            """
+            """,
+            (exchange_prefix,)
         )
         suspects = cur.fetchall()
         conn.close()
@@ -445,23 +459,30 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
             return "⚠️ RAM no inicializada"
 
         cutoff = _cutoff(3600)
-        bigs = []
+        merchant_vols = {}
 
         with rw.lock:
-            for m, dq in rw.merchant_index.items():
-                vol = 0.0
-                count = 0
-                for ts, ad in dq:
-                    if ts < cutoff:
+            snaps = rw.pair_index.get(pair, [])
+            for snap in snaps:
+                if snap.timestamp < cutoff:
+                    continue
+                # Se utiliza un conjunto para no duplicar ads de la misma persona en el mismo snapshot
+                seen = set()
+                for ad in snap.ads:
+                    if ad.merchant in seen:
                         continue
-                    vol += ad.quantity
-                    count += 1
+                    seen.add(ad.merchant)
+                    stats = merchant_vols.setdefault(ad.merchant, [0.0, 0])
+                    stats[0] += ad.quantity
+                    stats[1] += 1
 
-                if vol >= 1000 or count >= 10:
-                    bigs.append((m, vol, count))
+        bigs = []
+        for m, stats in merchant_vols.items():
+            if stats[0] >= 1000 or stats[1] >= 10:
+                bigs.append((m, stats[0], stats[1]))
 
         if not bigs:
-            return "⚠️ No se encontraron proveedores de liquidez significativos en la última hora."
+            return f"⚠️ No se encontraron proveedores de liquidez significativos en la última hora para {pair}."
 
         lines = ["🏦 <b>MARKET PARTICIPANT ANALYTICS: LIQUID</b>", ""]
         for m, v, c in sorted(bigs, key=lambda x: x[1], reverse=True)[:10]:
@@ -483,7 +504,7 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
         if len(query) < 3:
             return "⚠️ Escribe al menos 3 caracteres para buscar."
 
-        matches = _search_merchants(query)
+        matches = _search_merchants(query, pair)
 
         if not matches:
             return f"⚠️ No hay merchants que contengan '{query}'"
