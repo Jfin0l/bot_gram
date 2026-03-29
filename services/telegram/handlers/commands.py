@@ -201,7 +201,10 @@ async def cmd_tasa(update, context):
         data = None
         source_note = ""
 
-        user_ex = get_user_exchange(update.effective_user.id)
+        user_ex = get_user_exchange(update.effective_user.id).upper()
+        if context.args and context.args[0].upper() in ["BINANCE", "BYBIT"]:
+            user_ex = context.args[0].upper()
+            
         # Try from RAM
         data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if data:
@@ -230,7 +233,9 @@ async def cmd_cop(update, context):
     """Comando /COP."""
     chat_id = update.effective_chat.id
     try:
-        user_ex = get_user_exchange(update.effective_user.id)
+        user_ex = get_user_exchange(update.effective_user.id).upper()
+        if context.args and context.args[0].upper() in ["BINANCE", "BYBIT"]:
+            user_ex = context.args[0].upper()
         data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
@@ -251,7 +256,9 @@ async def cmd_ves(update, context):
     """Comando /VES."""
     chat_id = update.effective_chat.id
     try:
-        user_ex = get_user_exchange(update.effective_user.id)
+        user_ex = get_user_exchange(update.effective_user.id).upper()
+        if context.args and context.args[0].upper() in ["BINANCE", "BYBIT"]:
+            user_ex = context.args[0].upper()
         data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
@@ -272,7 +279,9 @@ async def cmd_clp(update, context):
     """Comando /CLP."""
     chat_id = update.effective_chat.id
     try:
-        user_ex = get_user_exchange(update.effective_user.id)
+        user_ex = get_user_exchange(update.effective_user.id).upper()
+        if context.args and context.args[0].upper() in ["BINANCE", "BYBIT"]:
+            user_ex = context.args[0].upper()
         data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
@@ -293,7 +302,9 @@ async def cmd_ars(update, context):
     """Comando /ARS."""
     chat_id = update.effective_chat.id
     try:
-        user_ex = get_user_exchange(update.effective_user.id)
+        user_ex = get_user_exchange(update.effective_user.id).upper()
+        if context.args and context.args[0].upper() in ["BINANCE", "BYBIT"]:
+            user_ex = context.args[0].upper()
         data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
@@ -314,7 +325,9 @@ async def cmd_arbitraje(update, context):
     """Comando /ARBITRAJE — Análisis de arbitraje."""
     chat_id = update.effective_chat.id
     try:
-        user_ex = get_user_exchange(update.effective_user.id)
+        user_ex = get_user_exchange(update.effective_user.id).upper()
+        if context.args and context.args[0].upper() in ["BINANCE", "BYBIT"]:
+            user_ex = context.args[0].upper()
         data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         arb = data.get("arbitraje", {})
         remesas = data.get("tasas_remesas", {})
@@ -1108,19 +1121,28 @@ async def _wrap_analytics(update, context, func):
         from core.user_db import get_user_currency, get_user_exchange
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
         from telegram.constants import ParseMode
-        user_curr = get_user_currency(chat_id)
-        user_ex = get_user_exchange(chat_id)
-        pair = f"{user_ex.upper()}_USDT-{user_curr}"
-
-        if args:
-            first = args[0].upper()
-            reserved = ("DIA", "TOP", "BUY", "SELL", "BOTS", "AUTO", "LIQUID", "STABLE", "MARKET", "FLOW", "MURO")
-            if ("/" in first or "-" in first) and any(c.isalpha() for c in first):
-                pair = f"{user_ex.upper()}_{first}"
-                args = args[1:]
-            elif len(first) == 3 and first not in reserved:
-                pair = f"{user_ex.upper()}_USDT-{first}"
-                args = args[1:]
+        user_curr = get_user_currency(chat_id).upper()
+        user_ex = get_user_exchange(chat_id).upper()
+        
+        # Parsing manual overrides (e.g. /spread bybit ves o /volume binance flow)
+        reserved = ("DIA", "TOP", "BUY", "SELL", "BOTS", "AUTO", "LIQUID", "STABLE", "MARKET", "FLOW", "MURO")
+        new_args = []
+        for a in args:
+            up_a = a.upper()
+            if up_a in ["BINANCE", "BYBIT"]:
+                user_ex = up_a
+            elif len(up_a) == 3 and up_a.isalpha() and up_a not in reserved:
+                user_curr = up_a
+            elif ("/" in up_a or "-" in up_a) and any(c.isalpha() for c in up_a):
+                if "_" in up_a:
+                    user_ex, up_a = up_a.split("_", 1)
+                user_curr = up_a.split("-")[1] if "-" in up_a else up_a
+            else:
+                new_args.append(a) # Preservamos la capitalización original en reportes, o aplicamos UPPER abajo.
+        
+        # Envoltorio del pair para pasaje interno a handlers
+        pair = f"{user_ex}_USDT-{user_curr}"
+        args = new_args
 
         user_id_str = str(chat_id)
         txt = func(args, pair, user_id=user_id_str)
