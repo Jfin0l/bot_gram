@@ -201,8 +201,9 @@ async def cmd_tasa(update, context):
         data = None
         source_note = ""
 
+        user_ex = get_user_exchange(update.effective_user.id)
         # Try from RAM
-        data = pipeline.build_data_from_ram(CONFIG)
+        data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if data:
             source_note = " (RAM)"
 
@@ -229,7 +230,8 @@ async def cmd_cop(update, context):
     """Comando /COP."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(CONFIG)
+        user_ex = get_user_exchange(update.effective_user.id)
+        data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -249,7 +251,8 @@ async def cmd_ves(update, context):
     """Comando /VES."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(CONFIG)
+        user_ex = get_user_exchange(update.effective_user.id)
+        data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -269,7 +272,8 @@ async def cmd_clp(update, context):
     """Comando /CLP."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(CONFIG)
+        user_ex = get_user_exchange(update.effective_user.id)
+        data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -289,7 +293,8 @@ async def cmd_ars(update, context):
     """Comando /ARS."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(CONFIG)
+        user_ex = get_user_exchange(update.effective_user.id)
+        data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         if not data:
             await context.bot.send_message(chat_id=chat_id, text="⚠️ Sin datos disponibles")
             return
@@ -309,7 +314,8 @@ async def cmd_arbitraje(update, context):
     """Comando /ARBITRAJE — Análisis de arbitraje."""
     chat_id = update.effective_chat.id
     try:
-        data = pipeline.build_data_from_ram(CONFIG)
+        user_ex = get_user_exchange(update.effective_user.id)
+        data = pipeline.build_data_from_ram(CONFIG, curr_ex=user_ex)
         arb = data.get("arbitraje", {})
         remesas = data.get("tasas_remesas", {})
 
@@ -538,11 +544,12 @@ async def cmd_buckets(update, context):
     chat_id = update.effective_chat.id
     await context.bot.send_message(chat_id=chat_id, text="⏳ Consultando buckets recientes...")
 
-    # args: pair, n
+    from core.user_db import get_user_exchange
+    user_ex = get_user_exchange(update.effective_chat.id).upper()
     try:
-        pair = (context.args[0].upper() if context.args else "USDT-COP")
+        pair = f"{user_ex}_" + (context.args[0].upper() if context.args else "USDT-COP")
     except Exception:
-        pair = "USDT-COP"
+        pair = f"{user_ex}_USDT-COP"
     try:
         n = int(context.args[1]) if len(context.args) > 1 else 5
     except Exception:
@@ -1098,20 +1105,21 @@ async def _wrap_analytics(update, context, func):
 
     await context.bot.send_message(chat_id=chat_id, text="⏳ Procesando...")
     try:
-        from core.user_db import get_user_currency
+        from core.user_db import get_user_currency, get_user_exchange
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
         from telegram.constants import ParseMode
         user_curr = get_user_currency(chat_id)
-        pair = f"USDT-{user_curr}"
+        user_ex = get_user_exchange(chat_id)
+        pair = f"{user_ex.upper()}_USDT-{user_curr}"
 
         if args:
             first = args[0].upper()
             reserved = ("DIA", "TOP", "BUY", "SELL", "BOTS", "AUTO", "LIQUID", "STABLE", "MARKET", "FLOW", "MURO")
             if ("/" in first or "-" in first) and any(c.isalpha() for c in first):
-                pair = first
+                pair = f"{user_ex.upper()}_{first}"
                 args = args[1:]
             elif len(first) == 3 and first not in reserved:
-                pair = f"USDT-{first}"
+                pair = f"{user_ex.upper()}_USDT-{first}"
                 args = args[1:]
 
         user_id_str = str(chat_id)

@@ -43,7 +43,9 @@ def _ingest_loop(window: ram_window.RamWindow, stop_event: threading.Event, inte
                             a['side'] = 'sell'
                             ads.append(a)
                             
-                        window.append_snapshot(pair, ads, exchange=ex_name)
+                        # Mapear el pair agregándole el exchange al principio para separar flujos de Bybit y Binance
+                        compound_pair = f"{ex_name.upper()}_{pair}"
+                        window.append_snapshot(compound_pair, ads, exchange=ex_name)
                     except Exception as e:
                         logger.error(f"Error ingestando {pair} desde {ex_name}: {e}")
                         window.report_error(pair, str(e))
@@ -80,6 +82,12 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
             mpi_data = calculate_mpi(pair)
             flow = _window.get_flow_rotation(pair) or {}
             
+            # Extraer exchange y pair estandar
+            try:
+                ex_name, standard_pair = pair.split('_')
+            except ValueError:
+                ex_name, standard_pair = "BINANCE", pair
+
             # Calcular Muros de Liquidez (v3.2 Sync)
             walls = []
             try:
@@ -122,7 +130,8 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
             summary = {
                 "status": "pulse_ok",
                 "type": "market_update",
-                "pair": pair,
+                "pair": standard_pair,
+                "exchange": ex_name,
                 "mpi": {
                     "score": mpi_data.get('mpi', 0),
                     "state": mpi_data.get('state', 'N/D')

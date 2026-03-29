@@ -161,7 +161,7 @@ def _build_data_structure(fiats_data: dict, config: dict):
 
 
 
-def build_data_from_ram(config: dict):
+def build_data_from_ram(config: dict, curr_ex: str = "BINANCE"):
     from core.ram_window import get_global
     rw = get_global()
     if not rw:
@@ -176,9 +176,10 @@ def build_data_from_ram(config: dict):
             return [a for a in dq[-1].ads if a.side == side]
 
         for fiat in fiats:
+            compound_pair = f"{curr_ex.upper()}_USDT-{fiat}"
             fiats_data[fiat] = {
-                'buy': get_ads(f'USDT-{fiat}', 'buy'),
-                'sell': get_ads(f'USDT-{fiat}', 'sell')
+                'buy': get_ads(compound_pair, 'buy'),
+                'sell': get_ads(compound_pair, 'sell')
             }
 
     valid = any(sides['buy'] or sides['sell'] for sides in fiats_data.values())

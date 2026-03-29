@@ -5,12 +5,13 @@ from services.analytics.microstructure import calculate_mpi
 router = APIRouter(prefix="/api/v3/analytics")
 
 @router.get("/regime")
-async def get_market_regime(pair: str = "USDT-COP"):
+async def get_market_regime(pair: str = "USDT-COP", exchange: str = "BINANCE"):
     """
     Exposición de Modelos Analíticos (v3.7).
     Retorna los componentes crudos del MPI para procesamiento en modelos externos de ML.
     """
-    data = calculate_mpi(pair)
+    compound_pair = f"{exchange.upper()}_{pair}"
+    data = calculate_mpi(compound_pair)
     if "error" in data:
         return {
             "regime": "ERROR",

@@ -17,26 +17,29 @@ _LATEST_PULSE = {}
 async def update_internal_pulse(request: Request):
     """Endpoint interno usado por bot_gram para pushear el estado real-time en memoria."""
     data = await request.json()
-    pair = data.get("pair", "USDT-COP")
-    _LATEST_PULSE[pair] = data
+    standard_pair = data.get("pair", "USDT-COP")
+    exchange = data.get("exchange", "BINANCE")
+    compound_pair = f"{exchange.upper()}_{standard_pair}"
+    _LATEST_PULSE[compound_pair] = data
     
     # Broadcast inmediato a Dashboards conectados vía WebSocket
     await manager.broadcast(data, "market_summary")
     return {"status": "ok", "broadcasted": True}
 
 @router.get("/pulse")
-async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
+async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: bool = Query(False)):
     """
     Consolidated Intelligence Endpoint (v3.2).
     MPI, Flow, Walls from RAM (<100ms) + Optional History from DB.
     """
     rw = get_global()
+    compound_pair = f"{exchange.upper()}_{pair}"
     
     # 0. Base de datos caliente pushada por el worker
-    cached = _LATEST_PULSE.get(pair, {})
+    cached = _LATEST_PULSE.get(compound_pair, {})
 
     # 1. MPI & Market State (Calculado o desde cache si fallara RAM)
-    mpi_data = calculate_mpi(pair)
+    mpi_data = calculate_mpi(compound_pair)
     # Si el MPI calculado localmente es 0 (posible RAM vacía), intentamos usar el cache del worker
     if mpi_data.get('mpi', 0) == 0 and cached.get('mpi'):
         # Adaptar cache que viene como {score, state} al formato {mpi, state} si es necesario
@@ -47,7 +50,7 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
         }
     
     # 2. Real Flow Rotation
-    flow = rw.get_flow_rotation(pair) or {}
+    flow = rw.get_flow_rotation(compound_pair) or {}
     # Priorizar cache si RAM local no tiene datos históricos de flujo (frecuente en arquitectura distribuida)
     if (not flow or not flow.get('total_rotated')) and cached.get('flow'):
         c_flow = cached.get('flow')
@@ -72,7 +75,7 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
     else:
         # Fallback a RAM local (solo si hay datos)
         with rw.lock:
-            dq = rw.pair_index.get(pair)
+            dq = rw.pair_index.get(compound_pair)
             if dq:
                 snap = dq[-1]
                 try:
@@ -105,14 +108,14 @@ async def get_pulse(pair: str = "USDT-COP", history: bool = Query(False)):
                 "SELECT strftime('%Y-%m-%dT%H:00:00', timestamp) as hr, AVG(spread_pct) "
                 "FROM spread_analysis "
                 "WHERE pair = ? AND timestamp > ? GROUP BY hr ORDER BY hr ASC",
-                (pair, cutoff)
+                (compound_pair, cutoff)
             )
              # ... if table has changed or just fetch raw for frontend to grid.
             # Fallback spread list if heatmap grouping fails on older sqlite versions
             cur.execute(
                 "SELECT timestamp, spread_pct FROM spread_analysis "
                 "WHERE pair = ? AND timestamp > ? ORDER BY timestamp ASC",
-                (pair, cutoff)
+                (compound_pair, cutoff)
             )
             rows = cur.fetchall()
             hist_spread = [{"ts": r[0], "spread": round(r[1], 4)} for r in rows]

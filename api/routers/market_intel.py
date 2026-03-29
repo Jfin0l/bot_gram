@@ -12,11 +12,12 @@ from core import db
 router = APIRouter(prefix="/api/v1")
 
 @router.get("/market/summary", response_model=MarketSummary)
-async def get_market_summary(pair: str = "USDT-COP"):
+async def get_market_summary(pair: str = "USDT-COP", exchange: str = "BINANCE"):
     rw = get_global()
-    mpi_data = calculate_mpi(pair)
-    spread = (rw.get_live_spread(pair) or 0)
-    flow = rw.get_flow_rotation(pair) or {}
+    compound_pair = f"{exchange.upper()}_{pair}"
+    mpi_data = calculate_mpi(compound_pair)
+    spread = (rw.get_live_spread(compound_pair) or 0)
+    flow = rw.get_flow_rotation(compound_pair) or {}
     
     return MarketSummary(
         pair=pair,
@@ -29,11 +30,14 @@ async def get_market_summary(pair: str = "USDT-COP"):
     )
 
 @router.get("/market/depth", response_model=VolumeProfile)
-async def get_market_depth(pair: str = "USDT-COP"):
+async def get_market_depth(pair: str = "USDT-COP", exchange: str = "BINANCE"):
     rw = get_global()
-    flow = rw.get_flow_rotation(pair)
-    if "error" in flow:
+    compound_pair = f"{exchange.upper()}_{pair}"
+    flow = rw.get_flow_rotation(compound_pair) or {}
+    if flow and "error" in flow:
         raise HTTPException(status_code=404, detail=flow["error"])
+    elif not flow:
+        flow = {'blocks': {'buy': {}, 'sell': {}}, 'ratio': {'buy': 0, 'sell': 0}}
         
     blocks = []
     # Generar bloques de distribución Price vs Volume
@@ -104,6 +108,11 @@ def setup_api_callbacks():
     rw = get_global()
     
     def on_window_update(pair: str, snap):
+        # pair might be compound_pair here e.g. BINANCE_USDT-COP
+        standard_pair = pair
+        exchange = "BINANCE"
+        if "_" in pair:
+            exchange, standard_pair = pair.split("_", 1)
         # Este bridge se ejecuta en el hilo de ingestión
         # Generar resumen rápido para broadcast (v3.1 Dashboard ready)
         mpi_data = calculate_mpi(pair)
@@ -111,7 +120,8 @@ def setup_api_callbacks():
         
         summary = {
             "type": "market_update",
-            "pair": pair,
+            "pair": standard_pair,
+            "exchange": exchange,
             "mpi": mpi_data.get('mpi', 0),
             "state": mpi_data.get('state'),
             "volume_flow": {
