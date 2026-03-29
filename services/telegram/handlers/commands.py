@@ -372,7 +372,7 @@ async def cmd_config(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [
             InlineKeyboardButton(f"Binance {'✅' if curr_ex == 'binance' else ''}", callback_data="ex_binance"),
-            InlineKeyboardButton(f"Bybit {'⏳' if curr_ex == 'bybit' else ''}", callback_data="ex_bybit"),
+            InlineKeyboardButton(f"Bybit {'✅' if curr_ex == 'bybit' else ''}", callback_data="ex_bybit"),
             InlineKeyboardButton(f"OKX {'⏳' if curr_ex == 'okx' else ''}", callback_data="ex_okx"),
         ]
     ]
@@ -399,7 +399,7 @@ async def cb_exchange(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     ex_name = query.data.replace("ex_", "")
 
-    if ex_name in ('bybit', 'okx'):
+    if ex_name == 'okx':
         await query.answer("⚠️ Función disponible próximamente", show_alert=True)
         return
 

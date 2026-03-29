@@ -131,6 +131,8 @@ CONFIG = {
     "ponderacion_volumen": True,
     "limite_outlier": 0.025,
     "umbral_volatilidad": 3,
+    "bybit_page_size": 50,
+    "bybit_timeout": 10,
 }
 
 __all__ = ["get_config", "RAM_WINDOW_HOURS", "WINDOW_SECONDS", "INGEST_MIN_ROWS", "DETECTORS", "CONFIG"]
