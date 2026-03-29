@@ -17,7 +17,7 @@ def migrate():
             # We add BINANCE_ prefix to any pair that doesn't have an underscore already
             # assuming existing data is "USDT-COP" etc.
             print(f"Migrating table {table}...")
-            cur.execute(f"UPDATE {table} SET pair = 'BINANCE_' || pair WHERE pair NOT LIKE '%_%';")
+            cur.execute(f"UPDATE {table} SET pair = 'BINANCE_' || pair WHERE INSTR(pair, '_') = 0;")
         except sqlite3.OperationalError as e:
             print(f"Skipping {table} or error: {e}")
             pass
