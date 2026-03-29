@@ -37,7 +37,7 @@ from services.analytics.depth import handle_depth
 from services.analytics.microstructure import handle_market
 from services.analytics.usage import generate_cso_report
 from core.app_config import CONFIG
-from core.user_db import init_user_db, get_user_currency, set_user_currency
+from core.user_db import init_user_db, get_user_currency, set_user_currency, get_user_exchange
 from services.users.manager import rate_limited
 from services.users.autos import start_autos, stop_autos
 from services.users.premium import cmd_donar, cmd_planes, handle_callback_premium
