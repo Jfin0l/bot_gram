@@ -24,8 +24,8 @@ def _ingest_loop(window: ram_window.RamWindow, stop_event: threading.Event, inte
     
     while not stop_event.wait(0):
         try:
-            # Por ahora solo procesamos Binance, pero la estructura ya permite expansión
-            exchanges = ["binance"] 
+            # Iterar sobre todos los exchanges activos integrados
+            exchanges = ["binance", "bybit"]  
             for ex_name in exchanges:
                 ex_instance = ExchangeFactory.get_exchange(ex_name)
                 
