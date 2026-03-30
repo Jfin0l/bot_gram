@@ -14,7 +14,8 @@ def get_db_connection(timeout=30):
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA busy_timeout=5000")
+            # Usar el timeout pasado (por defecto 30s) convertido a ms
+            conn.execute(f"PRAGMA busy_timeout={timeout * 1000}")
         except Exception:
             pass
         _local_db_state.conn = conn

@@ -14,8 +14,12 @@ def process_ad_persistence(pair: str, snap):
     
     conn = None
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=30)
+        # Aumentamos timeout a 60s para una operación de lote pesada
+        conn = sqlite3.connect(DB_PATH, timeout=60, isolation_level=None)
         conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        # Aseguramos el bloqueo de escritura DESDE EL PRINCIPIO para evitar SQLITE_BUSY al "upgradear" el lock a mitad del bucle
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.cursor()
         
         for i, ad in enumerate(snap.ads):
@@ -48,9 +52,13 @@ def process_ad_persistence(pair: str, snap):
                     (ad.ad_id, ad.price, ad.quantity, i + 1, ts)
                 )
         
-        conn.commit()
+        conn.execute("COMMIT")
     except Exception as e:
-        if conn: conn.rollback()
+        if conn:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
         logger.error(f"Error en persistencia de anuncios (batch): {e}")
     finally:
         if conn: conn.close()

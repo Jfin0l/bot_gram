@@ -100,7 +100,7 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
     heatmap = []
     if history:
         try:
-            conn = sqlite3.connect(db.DB_PATH)
+            conn = db.get_db_connection()
             cur = conn.cursor()
             cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
             # Agrupar por hora para el heatmap
@@ -119,14 +119,13 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
             )
             rows = cur.fetchall()
             hist_spread = [{"ts": r[0], "spread": round(r[1], 4)} for r in rows]
-            conn.close()
         except Exception:
             pass
 
     # 5. Top Participants (v3.2)
     merchants = []
     try:
-        conn = sqlite3.connect(db.DB_PATH, timeout=30)
+        conn = db.get_db_connection()
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         cur.execute(
@@ -134,7 +133,8 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
             "ORDER BY last_seen DESC LIMIT 5"
         )
         merchants = [dict(r) for r in cur.fetchall()]
-        conn.close()
+        # Reset row_factory to not affect other queries in the same thread
+        conn.row_factory = None
     except Exception:
         pass
         
