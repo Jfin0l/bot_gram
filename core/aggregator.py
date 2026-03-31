@@ -7,6 +7,12 @@ import threading
 from core import ram_window, db
 
 
+def safe_mean(data):
+    if not data:
+        return 0.0
+    return sum(data) / len(data)
+
+
 def _compute_bucket(snaps):
     prices = []
     volumes = []
@@ -50,24 +56,38 @@ def _compute_bucket(snaps):
 
     # volatility: sample stddev
     import math
-    mean = avg_price
-    var = sum((p - mean) ** 2 for p in prices) / max(1, len(prices))
+    mean_val = avg_price
+    var = sum((p - mean_val) ** 2 for p in prices) / max(1, len(prices))
     volatility = math.sqrt(var)
 
     # Calcular promedios para persistencia detallada
-    # Usamos el promedio de las mejores puntas registradas en cada snapshot
-    avg_cost = mean([mean([ad.price for ad in sorted([a for a in s.ads if a.side=='buy'], key=lambda x: x.price)[:50]]) for s in snaps if any(a.side=='buy' for a in s.ads)]) if snaps else mean(prices)
-    avg_revenue = mean([mean([ad.price for ad in sorted([a for a in s.ads if a.side=='sell'], key=lambda x: x.price, reverse=True)[:50]]) for s in snaps if any(a.side=='sell' for a in s.ads)]) if snaps else mean(prices)
+    # Usamos el promedio de las mejores puntas registradas en cada snapshot de forma segura
+    def get_top_50_avg(snaps, side):
+        all_snapshot_means = []
+        for s in snaps:
+            side_ads = sorted([a for a in s.ads if a.side == side], 
+                            key=lambda x: x.price, 
+                            reverse=(side == 'sell'))[:50]
+            if side_ads:
+                all_snapshot_means.append(sum(a.price for a in side_ads) / len(side_ads))
+        return safe_mean(all_snapshot_means)
+
+    avg_cost = get_top_50_avg(snaps, 'buy')
+    avg_revenue = get_top_50_avg(snaps, 'sell')
+
+    # Fallback to general avg if one side is actually empty
+    if avg_cost == 0: avg_cost = avg_price
+    if avg_revenue == 0: avg_revenue = avg_price
 
     return {
         'avg_price': avg_price,
         'min_price': min_price,
         'max_price': max_price,
         'volume': total_vol,
-        'spread_pct_bucket': sum(snapshot_spreads) / len(snapshot_spreads) if snapshot_spreads else 0,
+        'spread_pct_bucket': safe_mean(snapshot_spreads),
         'volatility': volatility,
         'sample_count': len(prices),
-        'total_exposed_vol': sum(total_volumes) / len(total_volumes) if total_volumes else 0,
+        'total_exposed_vol': safe_mean(total_volumes),
         'avg_cost': avg_cost,
         'avg_revenue': avg_revenue
     }
