@@ -96,11 +96,11 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
                 dq = _window.pair_index.get(pair)
                 if dq:
                     snap = dq[-1]
-                    # 1. Extraer profundidades para API v3.2 (Top 50)
+                    # 1. Extraer profundidades para API v3.2 (Top 100)
                     # side='buy' (Sellers) -> User buys (Cost)
-                    b_ads = sorted([a for a in snap.ads if a.side == 'buy'], key=lambda x: x.price)[:50]
+                    b_ads = sorted([a for a in snap.ads if a.side == 'buy'], key=lambda x: x.price)[:100]
                     # side='sell' (Buyers) -> User sells (Exit)
-                    s_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price, reverse=True)[:50]
+                    s_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price, reverse=True)[:100]
                     
                     buy_depth = [{
                         "price": a.price,
