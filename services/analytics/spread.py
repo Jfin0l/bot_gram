@@ -126,7 +126,7 @@ def _format_spread_result(title: str, spreads: List[float], vols: List[float],
     return "\n".join(lines) + ai_meta(meta)
 
 
-def _format_heat_map(pair: str, metrics: List[dict], period_name: str) -> str:
+def _format_heat_map(pair: str, metrics: List[dict], period_name: str, user_cost_pct: float = 0.0) -> str:
     """Genera una visualización de mapa de calor basada en bloques temporales."""
     if not metrics:
         return f"⚠️ No hay suficientes datos históricos para generar el reporte {period_name}."
@@ -166,6 +166,19 @@ def _format_heat_map(pair: str, metrics: List[dict], period_name: str) -> str:
             emoji = "⬜️"
 
         lines.append(f"• {label}: {emoji} <b>{avg:.2f}%</b>")
+
+    # v4.5 Survival Analysis for Heatmap
+    if user_cost_pct > 0:
+        all_vals = [m['value'] for m in metrics]
+        overall_avg = mean(all_vals) if all_vals else 0
+        survival_spread = overall_avg - user_cost_pct
+        status_net = "🟩 RENTABLE" if survival_spread > 0 else "🟥 PÉRDIDA"
+        
+        lines.append("")
+        lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Promedio Periodo):</b>")
+        lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
+        lines.append(f"• <b>Spread Neto: {survival_spread:.2f}%</b> ({status_net})")
+        lines.append(f"<i>Fórmula: (Bruto {overall_avg:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
 
     lines.append("\n💡 <i>Promedio del Top 50 de anuncios por bloque.</i>")
     return "\n".join(lines)
@@ -223,7 +236,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             metrics = core_db.fetch_metrics_history(
                 pair, 'avg_spread_top50', since_hours=hours)
         
-        return _format_heat_map(pair, metrics, token)
+        return _format_heat_map(pair, metrics, token, user_cost_pct=user_cost_pct)
 
     # ===========================================
     # NUEVO CASO: Filtro por Banco / Método Pago
@@ -243,7 +256,9 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
                 spreads.append(sp)
                 vols.append(filtered_buys[i].quantity + filtered_sells[i].quantity)
 
-        return _format_spread_result(f"Método: {token.upper()}", spreads, vols)
+        t_proxy = TitleProxy(f"Método: {token.upper()}")
+        t_proxy._user_cost_pct = user_cost_pct
+        return _format_spread_result(t_proxy, spreads, vols)
 
     if not token:
         n = min(5, max_positions)
@@ -271,21 +286,26 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         sp = _spread_from_pair(buys[idx], sells[idx])
         vol = buys[idx].quantity + sells[idx].quantity
         
-        # Survival en posición única
-        net_text = ""
+        # Survival en posición única (v4.5 Full Block)
+        survival_text = ""
         if user_cost_pct > 0:
             net_spread = sp - user_cost_pct
             status = "🟩 RENTABLE" if net_spread > 0 else "🟥 PÉRDIDA"
-            net_text = f"⚖️ <b>Spread Neto: {net_spread:.2f}%</b> ({status})\n"
+            survival_text = (
+                f"\n🚢 <b>SURVIVAL ANALYSIS (Neto):</b>\n"
+                f"• Costo Operativo: {user_cost_pct:.2f}%\n"
+                f"• <b>Spread Neto: {net_spread:.2f}%</b> ({status})\n"
+                f"<i>Fórmula: (Bruto {sp:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>\n"
+            )
 
         # Mensaje específico para una posición
         return (
             f"📌 <b>Posición #{token}</b>\n"
             f"• Spread Bruto: <b>{sp:.2f}%</b>\n"
-            f"{net_text}"
             f"• Volumen visible: <b>{format_vol(vol)} USDT</b>\n"
             f"• Precio Compra (User): {format_num(buys[idx].price)}\n"
             f"• Precio Venta (User): {format_num(sells[idx].price)}\n"
+            f"{survival_text}"
         ) + ai_meta({"type": "spread_position", "pos": token, "spread": sp, "vol": vol})
 
     # ===========================================
@@ -378,6 +398,17 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             if len(matches) > 10:
                 lines.append(f"   ... y {len(matches) - 10} más")
 
+            # v4.5 Survival Analysis para Rango %
+            if user_cost_pct > 0:
+                avg_match_spread = mean([m['spread'] for m in matches])
+                net_match_spread = avg_match_spread - user_cost_pct
+                status = "🟩 RENTABLE" if net_match_spread > 0 else "🟥 PÉRDIDA"
+                lines.append("")
+                lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Promedio Rango):</b>")
+                lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
+                lines.append(f"• <b>Spread Neto: {net_match_spread:.2f}%</b> ({status})")
+                lines.append(f"<i>Fórmula: (Bruto {avg_match_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
+
             lines.append("")
             lines.append(
                 "💡 *Usa /spread N para ver detalles de una posición específica*")
@@ -433,6 +464,16 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             else:
                 lines.append(
                     f"📉 Este spread es **{target_pct - best_spread:.2f}% MENOR** al objetivo")
+
+            # v4.5 Survival Analysis para búsqueda %
+            if user_cost_pct > 0:
+                net_spread = best_spread - user_cost_pct
+                status = "🟩 RENTABLE" if net_spread > 0 else "🟥 PÉRDIDA"
+                lines.append("")
+                lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Neto):</b>")
+                lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
+                lines.append(f"• <b>Spread Neto: {net_spread:.2f}%</b> ({status})")
+                lines.append(f"<i>Fórmula: (Bruto {best_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
 
             lines.append("")
             lines.append(
@@ -582,8 +623,20 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
                 f"🔄 <b>Rotación: {rotation}</b>",
                 f"• {recommendation}",
                 "",
-                f"💡 <b>Posiciones en el bloque:</b>"
             ]
+
+            # v4.5 Survival Analysis para viabilidad (basado en posiciones encontradas)
+            if user_cost_pct > 0:
+                avg_viability_spread = mean([p['spread'] for p in positions_in_range])
+                net_viability_spread = avg_viability_spread - user_cost_pct
+                status = "🟩 RENTABLE" if net_viability_spread > 0 else "🟥 PÉRDIDA"
+                lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Neto):</b>")
+                lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
+                lines.append(f"• <b>Spread Neto: {net_viability_spread:.2f}%</b> ({status})")
+                lines.append(f"<i>Fórmula: (Bruto {avg_viability_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
+                lines.append("")
+
+            lines.append("💡 <b>Posiciones en el bloque:</b>")
 
         # Mostrar primeras 5 posiciones del bloque
         for idx, p in enumerate(positions_in_range[:5], 1):
