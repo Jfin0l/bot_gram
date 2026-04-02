@@ -69,8 +69,12 @@ async def get_strategy_pos(
             "status": "not_found",
             "pair": pair,
             "exchange": exchange,
-            "message": f"No se encontró ninguna posición que alcance el {target_spread}% neto con costos de {op_cost}%",
-            "max_positions_scanned": max_pos
+            "message": f"Umbral del {target_spread}% neto inalcanzable en los primeros {max_pos} anuncios analizados.",
+            "max_positions_scanned": max_pos,
+            "details": {
+                "op_cost": op_cost,
+                "required_gross": round(target_spread + op_cost, 4)
+            }
         }
     
     # 2. Extraer bloque de 10 anuncios adyacentes (ventana centrada si es posible)

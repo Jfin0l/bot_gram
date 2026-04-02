@@ -31,23 +31,34 @@ const BenefitCalculator = ({
   }
 
   if (strategyData.status === 'not_found' || strategyData.status === 'error') {
+    const isNotFound = strategyData.status === 'not_found';
     return (
         <div className="w-full p-16 glass-card border-premium-danger/30 bg-premium-danger/5 flex flex-col items-center gap-6">
             <div className="w-16 h-16 rounded-full bg-premium-danger/20 flex items-center justify-center border border-premium-danger/40">
-                <span className="text-3xl">⚠️</span>
+                <span className="text-3xl">{isNotFound ? '📉' : '⚠️'}</span>
             </div>
             <div className="text-center">
                 <h2 className="text-2xl font-black text-white uppercase tracking-tighter">
-                   {strategyData.status === 'not_found' ? 'Umbral Inalcanzable' : 'Error de Conexión'}
+                   {isNotFound ? 'Umbral Inalcanzable' : 'Error de Conexión'}
                 </h2>
                 <p className="text-gray-400 text-sm mt-2 max-w-md mx-auto">
                     {strategyData.message || 'No se pudo obtener una recomendación táctica para los parámetros actuales.'}
                 </p>
+                {isNotFound && strategyData.details && (
+                  <div className="mt-4 p-3 bg-black/40 rounded border border-white/5 inline-block">
+                    <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Diagnóstico Técnico:</p>
+                    <div className="flex gap-4 text-xs font-mono">
+                      <span className="text-premium-accent">Profundidad: {strategyData.max_positions_scanned} ads</span>
+                      <span className="text-white/40">|</span>
+                      <span className="text-premium-danger">Gross Req: {strategyData.details.required_gross}%</span>
+                    </div>
+                  </div>
+                )}
             </div>
             
             <div className="flex gap-4">
                 <button 
-                  onClick={() => setTargetVal(targetVal - 0.1)}
+                  onClick={() => setTargetVal(Math.max(0.1, targetVal - 0.1))}
                   className="px-6 py-2 bg-white/10 hover:bg-white/20 rounded text-[10px] font-bold uppercase transition-all"
                 >
                     Bajar Umbral a {(targetVal - 0.1).toFixed(1)}%

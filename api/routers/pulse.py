@@ -151,8 +151,8 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
         dq = rw.pair_index.get(compound_pair)
         if dq:
             snap = dq[-1]
-            b_ads = sorted([a for a in snap.ads if a.side == 'buy'], key=lambda x: x.price)[:50]
-            s_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price, reverse=True)[:50]
+            b_ads = sorted([a for a in snap.ads if a.side == 'buy'], key=lambda x: x.price)[:100]
+            s_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price, reverse=True)[:100]
             
             buy_depth = [{"price": a.price, "volume": a.quantity, "merchant": a.merchant, "id": a.ad_id} for a in b_ads]
             market_depth = [{"price": a.price, "volume": a.quantity, "merchant": a.merchant, "id": a.ad_id} for a in s_ads]
