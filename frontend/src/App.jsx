@@ -4,6 +4,7 @@ import MarketGauge from './components/MarketGauge';
 import VolumeFlow from './components/VolumeFlow';
 import DepthWalls from './components/DepthWalls';
 import MerchantLeaderboard from './components/MerchantLeaderboard';
+import BenefitCalculator from './components/BenefitCalculator';
 
 function App() {
   const [useMock, setUseMock] = useState(false);
@@ -70,6 +71,9 @@ function App() {
             <MerchantLeaderboard merchants={data?.merchants} />
           </div>
         </div>
+
+        {/* Full-width Calculator Section */}
+        <BenefitCalculator marketData={data?.market_depth} />
 
       </main>
 

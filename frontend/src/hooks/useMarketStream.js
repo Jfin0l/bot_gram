@@ -23,6 +23,17 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP') {
         { name: 'AlphaTrader', score: 95, class: 'BOT' },
         { name: 'Merchant_XP', score: 12, class: 'HUMAN' }
       ],
+      market_depth: [
+        { price: 4105.00, flow: 85 },
+        { price: 4108.20, flow: 45 },
+        { price: 4112.50, flow: 92 },
+        { price: 4115.10, flow: 30 },
+        { price: 4119.90, flow: 65 },
+        { price: 4122.00, flow: 15 },
+        { price: 4125.40, flow: 88 },
+        { price: 4128.80, flow: 10 },
+        { price: 4130.00, flow: 55 }
+      ],
       timestamp: new Date().toISOString(),
       is_mock: true
     };
