@@ -38,12 +38,14 @@ app.add_middleware(
 app.add_middleware(APIKeyMiddleware)
 
 # Los routers
-from api.routers import payments, market_intel, pulse, system, analytics
+from api.routers import payments, market_intel, pulse, system, analytics, strategy
 app.include_router(payments.router, tags=["payments"])
 app.include_router(market_intel.router, tags=["intelligence/v1"])
 app.include_router(pulse.router, tags=["intelligence/v3"])
 app.include_router(system.router, tags=["system"])
 app.include_router(analytics.router, tags=["analytics"])
+app.include_router(strategy.router, tags=["strategy"])
+
 
 @app.get("/debug-ping")
 async def debug_ping():

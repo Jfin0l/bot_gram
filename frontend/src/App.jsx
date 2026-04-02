@@ -10,7 +10,23 @@ function App() {
   const [useMock, setUseMock] = useState(false);
   const [exchange, setExchange] = useState('Binance');
   const [currency, setCurrency] = useState('COP');
-  const { data, status } = useMarketStream(useMock, `USDT-${currency}`, exchange);
+  
+  // Lifted state for Strategy
+  const [amount, setAmount] = useState(1000000); 
+  const [opCost, setOpCost] = useState(0.50); 
+  const [targetType, setTargetType] = useState('percent'); 
+  const [targetVal, setTargetVal] = useState(1.0); 
+  const [multiplier, setMultiplier] = useState(1); 
+
+  const { data, strategyData, status, isLoadingStrategy } = useMarketStream(
+    useMock, 
+    currency, 
+    exchange, 
+    targetVal, 
+    opCost
+  );
+
+  const isConnected = status === 'stable';
 
   return (
     <div className="min-h-screen w-full bg-premium-dark text-white p-6 md:p-12 lg:p-20 font-sans tracking-tight">
@@ -18,25 +34,26 @@ function App() {
       <header className="flex flex-row justify-between items-center mb-16 gap-6">
         <div className="flex flex-col">
           <h1 className="text-4xl font-extrabold tracking-tighter mb-1">
-            FastMoney <span className="gradient-text">P2P v3.2</span>
+            FastMoney <span className="gradient-text">P2P v3.3</span>
           </h1>
           <p className="text-gray-500 text-sm font-medium italic">Sistema Avanzado de Microestructura de Mercado</p>
         </div>
         
         <div className="flex flex-col items-end gap-3 translate-y-[-10px]">
           <div className="flex items-center gap-3 glass-card px-4 py-2 border-white/5 bg-white/5">
-            <div className={`w-2 h-2 rounded-full ${status.includes('connected') ? 'bg-premium-success shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-premium-danger animate-pulse'}`}></div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Estado del Sistema: <span className={status.includes('connected') ? 'text-white' : 'text-premium-danger'}>{status.toUpperCase()}</span></span>
+            <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-premium-success shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-premium-danger animate-pulse'}`}></div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Estado del Sistema: <span className={isConnected ? 'text-white' : 'text-premium-danger'}>{status.toUpperCase()}</span></span>
           </div>
           
           <div className="flex items-center gap-3">
-            <span className="text-[9px] font-semibold text-gray-600 uppercase tracking-[0.2em]">Modo Simulación (Mock)</span>
-            <button 
-              onClick={() => setUseMock(!useMock)}
-              className={`relative inline-flex h-4 w-9 items-center rounded-full transition-colors duration-300 focus:outline-none ${useMock ? 'bg-premium-accent' : 'bg-white/10'}`}
-            >
-              <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform duration-300 ${useMock ? 'translate-x-5' : 'translate-x-1'}`} />
-            </button>
+            <span className="text-[9px] font-semibold text-gray-600 uppercase tracking-[0.2em]">Modo Inteligente (Live)</span>
+            <div className="flex items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-premium-accent opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-premium-accent"></span>
+                </span>
+                <span className="text-[8px] text-premium-accent font-black uppercase tracking-tighter">Sincronizado</span>
+            </div>
           </div>
         </div>
       </header>
@@ -47,12 +64,22 @@ function App() {
         {/* Full-width Calculator Section (UP TOP) */}
         <div className="w-full">
             <BenefitCalculator 
-              marketData={data?.market_depth} 
-              buyData={data?.buy_depth}
+              strategyData={strategyData}
+              isLoadingStrategy={isLoadingStrategy}
               exchange={exchange}
               onExchangeChange={setExchange}
               currency={currency}
               onCurrencyChange={setCurrency}
+              amount={amount}
+              setAmount={setAmount}
+              opCost={opCost}
+              setOpCost={setOpCost}
+              targetType={targetType}
+              setTargetType={setTargetType}
+              targetVal={targetVal}
+              setTargetVal={setTargetVal}
+              multiplier={multiplier}
+              setMultiplier={setMultiplier}
             />
         </div>
 

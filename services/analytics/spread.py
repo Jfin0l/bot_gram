@@ -23,7 +23,7 @@ def _get_latest_snapshot(pair: str):
         return dq[-1]
 
 
-def _ordered_lists(snapshot):
+def ordered_lists(snapshot):
     """Ordena compradores y vendedores según la vista del cliente en Binance.
     
     - side='buy' (Tab Compra): Mercaderes VENDIENDO. Tú compras (Costo).
@@ -43,7 +43,7 @@ def _ordered_lists(snapshot):
     return buys_sorted, sells_sorted
 
 
-def _spread_from_pair(buy_ad, sell_ad) -> Optional[float]:
+def spread_from_pair(buy_ad, sell_ad) -> Optional[float]:
     """Calcula el Spread de Mercado entre la punta de compra y venta.
     Fórmula: ((P_Compra - P_Venta) / P_Venta) * 100
     """
@@ -211,7 +211,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         return f"⚠️ No hay datos disponibles para {pair}. Inicia el worker."
 
     # Obtener listas ordenadas
-    buys, sells = _ordered_lists(snap)
+    buys, sells = ordered_lists(snap)
     if not buys or not sells:
         return "⚠️ Datos insuficientes en el snapshot actual."
 
@@ -251,7 +251,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         spreads = []
         vols = []
         for i in range(min(5, len(filtered_buys), len(filtered_sells))):
-            sp = _spread_from_pair(filtered_buys[i], filtered_sells[i])
+            sp = spread_from_pair(filtered_buys[i], filtered_sells[i])
             if sp is not None:
                 spreads.append(sp)
                 vols.append(filtered_buys[i].quantity + filtered_sells[i].quantity)
@@ -265,7 +265,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         spreads = []
         vols = []
         for i in range(n):
-            sp = _spread_from_pair(buys[i], sells[i])
+            sp = spread_from_pair(buys[i], sells[i])
             if sp is not None:
                 spreads.append(sp)
                 vols.append(buys[i].quantity + sells[i].quantity)
@@ -283,7 +283,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         if idx < 0 or idx >= max_positions:
             return f"⚠️ Posición {token} fuera de rango (máx: {max_positions})"
 
-        sp = _spread_from_pair(buys[idx], sells[idx])
+        sp = spread_from_pair(buys[idx], sells[idx])
         vol = buys[idx].quantity + sells[idx].quantity
         
         # Survival en posición única (v4.5 Full Block)
@@ -333,7 +333,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         spreads = []
         vols = []
         for i in range(start_idx, end_idx + 1):
-            sp = _spread_from_pair(buys[i], sells[i])
+            sp = spread_from_pair(buys[i], sells[i])
             if sp is not None:
                 spreads.append(sp)
                 vols.append(buys[i].quantity + sells[i].quantity)
@@ -370,7 +370,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             # Buscar posiciones en el rango de porcentaje
             matches = []
             for i in range(max_positions):
-                sp = _spread_from_pair(buys[i], sells[i])
+                sp = spread_from_pair(buys[i], sells[i])
                 if sp is None:
                     continue
                 if min_pct <= sp <= max_pct:
@@ -429,7 +429,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             best_vol = 0
 
             for i in range(max_positions):
-                sp = _spread_from_pair(buys[i], sells[i])
+                sp = spread_from_pair(buys[i], sells[i])
                 if sp is None:
                     continue
 
@@ -509,7 +509,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         last_pos = None
 
         for i in range(max_positions):
-            sp = _spread_from_pair(buys[i], sells[i])
+            sp = spread_from_pair(buys[i], sells[i])
             if sp is None:
                 continue
 
@@ -530,7 +530,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             closest_diff = float('inf')
 
             for i in range(max_positions):
-                sp = _spread_from_pair(buys[i], sells[i])
+                sp = spread_from_pair(buys[i], sells[i])
                 if sp is None:
                     continue
                 diff = abs(sp - threshold)
@@ -569,7 +569,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
                 snapshot_count += 1
 
                 # Obtener datos de ese snapshot
-                b_hist, s_hist = _ordered_lists(snap)
+                b_hist, s_hist = ordered_lists(snap)
                 if len(b_hist) < last_pos or len(s_hist) < last_pos:
                     continue  # Snapshot no tiene suficientes posiciones
 
