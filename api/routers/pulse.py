@@ -142,6 +142,27 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
     if not merchants and cached.get('merchants'):
         merchants = cached.get('merchants')
 
+    # 6. Order Depth (v3.2 Consistente)
+    buy_depth = []
+    market_depth = [] # Sell Side (User Exit)
+    
+    # Intento 1: Extracción directa de RAM (Prioridad técnica si el proceso es compartido)
+    with rw.lock:
+        dq = rw.pair_index.get(compound_pair)
+        if dq:
+            snap = dq[-1]
+            b_ads = sorted([a for a in snap.ads if a.side == 'buy'], key=lambda x: x.price)[:50]
+            s_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price, reverse=True)[:50]
+            
+            buy_depth = [{"price": a.price, "volume": a.quantity, "merchant": a.merchant, "id": a.ad_id} for a in b_ads]
+            market_depth = [{"price": a.price, "volume": a.quantity, "merchant": a.merchant, "id": a.ad_id} for a in s_ads]
+
+    # Intento 2: Fallback a cache del worker (Arquitectura distribuida/PM2)
+    if not buy_depth and cached.get('buy_depth'):
+        buy_depth = cached.get('buy_depth')
+    if not market_depth and cached.get('market_depth'):
+        market_depth = cached.get('market_depth')
+
     # Consolidated Minified JSON con Semántica para Agentes
     return {
         "status": "pulse_ok",
@@ -159,9 +180,12 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
             "velocity": flow.get('velocity_usdt_min', {"buy": 0, "sell": 0}),
             "hint": "Rotated Buy represents USDT flow entering by consuming SELL ads."
         },
+        "buy_depth": buy_depth,
+        "market_depth": market_depth,
         "walls": sorted(walls, key=lambda x: x['volume'], reverse=True)[:5],
         "merchants": merchants,
         "history_24h": hist_spread if history else None,
         "ts_utc": datetime.now(timezone.utc).isoformat(),
         "context_hint": "Designed for MCP Agents and Finance LLMs."
     }
+

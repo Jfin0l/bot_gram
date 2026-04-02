@@ -90,10 +90,33 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
 
             # Calcular Muros de Liquidez (v3.2 Sync)
             walls = []
+            buy_depth = []
+            market_depth = []
             try:
                 dq = _window.pair_index.get(pair)
                 if dq:
                     snap = dq[-1]
+                    # 1. Extraer profundidades para API v3.2 (Top 50)
+                    # side='buy' (Sellers) -> User buys (Cost)
+                    b_ads = sorted([a for a in snap.ads if a.side == 'buy'], key=lambda x: x.price)[:50]
+                    # side='sell' (Buyers) -> User sells (Exit)
+                    s_ads = sorted([a for a in snap.ads if a.side == 'sell'], key=lambda x: x.price, reverse=True)[:50]
+                    
+                    buy_depth = [{
+                        "price": a.price,
+                        "volume": a.quantity,
+                        "merchant": a.merchant,
+                        "id": a.ad_id
+                    } for a in b_ads]
+                    
+                    market_depth = [{
+                        "price": a.price,
+                        "volume": a.quantity,
+                        "merchant": a.merchant,
+                        "id": a.ad_id
+                    } for a in s_ads]
+
+                    # 2. Calcular Muros
                     for side in ['buy', 'sell']:
                         v_list = [a.quantity for a in snap.ads if a.side == side]
                         if len(v_list) > 2:
@@ -108,7 +131,7 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
                                         "merchant": ad.merchant[:8]
                                     })
             except Exception as e:
-                logger.warning(f"Error calculando muros en worker: {e}")
+                logger.warning(f"Error calculando muros/profundidad en worker: {e}")
 
             # Obtener Top Merchants para el Dashboard (Fallback)
             merchants = []
@@ -142,11 +165,14 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
                     "sell_pressure": round(flow.get('total_rotated', {}).get('sell', 0), 2),
                     "delta_surplus": round(flow.get('delta_surplus', 0), 2)
                 },
+                "buy_depth": buy_depth,
+                "market_depth": market_depth,
                 "walls": sorted(walls, key=lambda x: x['volume'], reverse=True)[:5],
                 "merchants": merchants,
                 "ts_utc": datetime.now(timezone.utc).isoformat(),
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
+
             
             key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
             requests.post("http://127.0.0.1:8000/api/v3/pulse/internal", json=summary, headers={"X-API-KEY": key}, timeout=2)
