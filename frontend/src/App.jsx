@@ -8,7 +8,8 @@ import BenefitCalculator from './components/BenefitCalculator';
 
 function App() {
   const [useMock, setUseMock] = useState(false);
-  const { data, status } = useMarketStream(useMock);
+  const [exchange, setExchange] = useState('Binance');
+  const { data, status } = useMarketStream(useMock, 'USDT-COP', exchange);
 
   return (
     <div className="min-h-screen w-full bg-premium-dark text-white p-6 md:p-12 lg:p-20 font-sans tracking-tight">
@@ -18,7 +19,7 @@ function App() {
           <h1 className="text-4xl font-extrabold tracking-tighter mb-1">
             FastMoney <span className="gradient-text">P2P v3.2</span>
           </h1>
-          <p className="text-gray-500 text-sm font-medium italic">Advanced Market Microstructure Portal</p>
+          <p className="text-gray-500 text-sm font-medium italic">Sistema Avanzado de Microestructura de Mercado</p>
         </div>
         
         <div className="flex flex-col items-end gap-3 translate-y-[-10px]">
@@ -44,7 +45,12 @@ function App() {
         
         {/* Full-width Calculator Section (UP TOP) */}
         <div className="w-full">
-            <BenefitCalculator marketData={data?.market_depth} />
+            <BenefitCalculator 
+              marketData={data?.market_depth} 
+              buyData={data?.buy_depth}
+              exchange={exchange}
+              onExchangeChange={setExchange}
+            />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
