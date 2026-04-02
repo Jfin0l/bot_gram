@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
  * useMarketStream (v3.3)
  * Polling hook for both Pulse (general data) and Strategy (/spread logic).
  */
+const API_URL = import.meta.env.VITE_API_URL || ""; 
+
 export function useMarketStream(useMock = false, currency = 'COP', exchange = 'Binance', targetSpread = 1.0, opCost = 0.5) {
   const [data, setData] = useState({
     buy_depth: [],
@@ -25,12 +27,11 @@ export function useMarketStream(useMock = false, currency = 'COP', exchange = 'B
       const pair = `USDT-${currency}`;
       const ex = exchange.toUpperCase();
       
-      // 1. Fetch Pulse (General depth & Global stats)
-      const pulseResponse = await fetch(`/api/v3/pulse?pair=${pair}&exchange=${ex}`);
-      if (!pulseResponse.ok) throw new Error('Pulse check failed');
+      // 1. Fetch Pulse
+      const pulseResponse = await fetch(`${API_URL}/api/v3/pulse?pair=${pair}&exchange=${ex}`);
+      if (!pulseResponse.ok) throw new Error(`Pulse API Error: ${pulseResponse.status}`);
       const pulseJson = await pulseResponse.json();
       
-      // Map Pulse to legacy state for other components
       setData({
           mpi: pulseJson.mpi || { score: 0, state: 'UNKNOWN' },
           volume_flow: {
@@ -45,15 +46,19 @@ export function useMarketStream(useMock = false, currency = 'COP', exchange = 'B
           timestamp: pulseJson.ts_utc
       });
 
-      // 2. Fetch Strategy (Specific /spread calculation)
+      // 2. Fetch Strategy
       setIsLoadingStrategy(true);
-      const strategyResponse = await fetch(
-        `/api/v3/strategy?pair=${pair}&exchange=${ex}&target_spread=${targetSpread}&op_cost=${opCost}`
-      );
+      const strategyUrl = `${API_URL}/api/v3/strategy?pair=${pair}&exchange=${ex}&target_spread=${targetSpread}&op_cost=${opCost}`;
+      const strategyResponse = await fetch(strategyUrl);
       
-      if (strategyResponse.ok) {
-        const strategyJson = await strategyResponse.json();
-        setStrategyData(strategyJson);
+      if (!strategyResponse.ok) {
+          // If 404 or 500, we still want to see why
+          const errText = await strategyResponse.text();
+          console.error("Strategy Fetch Failed:", errText);
+          setStrategyData({ status: 'error', message: `Server error ${strategyResponse.status}` });
+      } else {
+          const strategyJson = await strategyResponse.json();
+          setStrategyData(strategyJson);
       }
       
       setStatus('stable');
@@ -62,6 +67,7 @@ export function useMarketStream(useMock = false, currency = 'COP', exchange = 'B
       console.error("Market Stream Error:", err);
       setStatus('disconnected');
       setError(err.message);
+      setStrategyData({ status: 'error', message: err.message });
     } finally {
       setIsLoadingStrategy(false);
     }

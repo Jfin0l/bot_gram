@@ -20,12 +20,46 @@ const BenefitCalculator = ({
     setMultiplier
 }) => {
   
-  if (!strategyData || strategyData.status === 'error') {
+  if (!strategyData) {
     return (
         <div className="w-full p-20 glass-card flex flex-col items-center justify-center border-premium-accent/20 bg-premium-accent/5">
             <div className="w-12 h-12 border-4 border-premium-accent border-t-transparent rounded-full animate-spin mb-4"></div>
             <h2 className="text-xl font-black text-white uppercase tracking-widest">Sincronizando Estrategia...</h2>
             <p className="text-gray-500 text-sm italic mt-2 text-center">Buscando el mejor punto de entrada para un spread del {targetVal}% neto.</p>
+        </div>
+    );
+  }
+
+  if (strategyData.status === 'not_found' || strategyData.status === 'error') {
+    return (
+        <div className="w-full p-16 glass-card border-premium-danger/30 bg-premium-danger/5 flex flex-col items-center gap-6">
+            <div className="w-16 h-16 rounded-full bg-premium-danger/20 flex items-center justify-center border border-premium-danger/40">
+                <span className="text-3xl">⚠️</span>
+            </div>
+            <div className="text-center">
+                <h2 className="text-2xl font-black text-white uppercase tracking-tighter">
+                   {strategyData.status === 'not_found' ? 'Umbral Inalcanzable' : 'Error de Conexión'}
+                </h2>
+                <p className="text-gray-400 text-sm mt-2 max-w-md mx-auto">
+                    {strategyData.message || 'No se pudo obtener una recomendación táctica para los parámetros actuales.'}
+                </p>
+            </div>
+            
+            <div className="flex gap-4">
+                <button 
+                  onClick={() => setTargetVal(targetVal - 0.1)}
+                  className="px-6 py-2 bg-white/10 hover:bg-white/20 rounded text-[10px] font-bold uppercase transition-all"
+                >
+                    Bajar Umbral a {(targetVal - 0.1).toFixed(1)}%
+                </button>
+                <div className="h-full w-px bg-white/10" />
+                <button 
+                  onClick={() => window.location.reload()}
+                  className="px-6 py-2 bg-premium-danger text-white rounded text-[10px] font-bold uppercase shadow-lg shadow-premium-danger/20"
+                >
+                    Reintentar Conexión
+                </button>
+            </div>
         </div>
     );
   }
