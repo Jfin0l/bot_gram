@@ -23,12 +23,12 @@ function App() {
         
         <div className="flex flex-col items-end gap-3 translate-y-[-10px]">
           <div className="flex items-center gap-3 glass-card px-4 py-2 border-white/5 bg-white/5">
-            <div className={`w-2 h-2 rounded-full ${status === 'connected (polling)' ? 'bg-premium-success shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-premium-danger animate-pulse'}`}></div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">System Status: <span className={status === 'connected (polling)' || status === 'connected (mock)' ? 'text-white' : 'text-premium-danger'}>{status}</span></span>
+            <div className={`w-2 h-2 rounded-full ${status.includes('connected') ? 'bg-premium-success shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-premium-danger animate-pulse'}`}></div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Estado del Sistema: <span className={status.includes('connected') ? 'text-white' : 'text-premium-danger'}>{status.toUpperCase()}</span></span>
           </div>
           
           <div className="flex items-center gap-3">
-            <span className="text-[9px] font-semibold text-gray-600 uppercase tracking-[0.2em]">Mock Data Mode</span>
+            <span className="text-[9px] font-semibold text-gray-600 uppercase tracking-[0.2em]">Modo Simulación (Mock)</span>
             <button 
               onClick={() => setUseMock(!useMock)}
               className={`relative inline-flex h-4 w-9 items-center rounded-full transition-colors duration-300 focus:outline-none ${useMock ? 'bg-premium-accent' : 'bg-white/10'}`}
@@ -40,52 +40,56 @@ function App() {
       </header>
 
       {/* Main Analysis Section */}
-      <main className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 animate-in fade-in slide-in-from-bottom-5 duration-700">
+      <main className="flex flex-col gap-12 animate-in fade-in slide-in-from-bottom-5 duration-700">
         
-        {/* Left Column: Metrics and Walls */}
-        <div className="flex flex-col gap-10">
-          <div className="flex flex-col">
-            <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Real-time Intelligence</h2>
-            <MarketGauge mpi={data?.mpi?.score} />
-          </div>
-          
-          <div className="flex flex-col">
-            <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Liquidity Distribution</h2>
-            <DepthWalls walls={data?.walls} />
-          </div>
+        {/* Full-width Calculator Section (UP TOP) */}
+        <div className="w-full">
+            <BenefitCalculator marketData={data?.market_depth} />
         </div>
 
-        {/* Right Column: Flow and Participants */}
-        <div className="flex flex-col gap-10">
-          <div className="flex flex-col">
-            <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Market Rotation</h2>
-            <VolumeFlow 
-              buy_pressure={data?.volume_flow?.buy_pressure} 
-              sell_pressure={data?.volume_flow?.sell_pressure} 
-              delta_surplus={data?.volume_flow?.delta_surplus} 
-            />
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
+            {/* Left Column: Metrics and Walls */}
+            <div className="flex flex-col gap-10">
+            <div className="flex flex-col">
+                <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Pulso de Inteligencia</h2>
+                <MarketGauge mpi={data?.mpi?.score} />
+            </div>
+            
+            <div className="flex flex-col">
+                <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Distribución de Liquidez</h2>
+                <DepthWalls walls={data?.walls} />
+            </div>
+            </div>
 
-          <div className="flex flex-col">
-            <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Participant Analysis</h2>
-            <MerchantLeaderboard merchants={data?.merchants} />
-          </div>
+            {/* Right Column: Flow and Participants */}
+            <div className="flex flex-col gap-10">
+            <div className="flex flex-col">
+                <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Rotación de Mercado</h2>
+                <VolumeFlow 
+                buy_pressure={data?.volume_flow?.buy_pressure} 
+                sell_pressure={data?.volume_flow?.sell_pressure} 
+                delta_surplus={data?.volume_flow?.delta_surplus} 
+                />
+            </div>
+
+            <div className="flex flex-col">
+                <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em] mb-4">Análisis de Participantes</h2>
+                <MerchantLeaderboard merchants={data?.merchants} />
+            </div>
+            </div>
         </div>
-
-        {/* Full-width Calculator Section */}
-        <BenefitCalculator marketData={data?.market_depth} />
 
       </main>
 
       {/* System Metadata Footer */}
-      <footer className="mt-16 w-full flex justify-between items-center border-t border-white/5 pt-8">
+      <footer className="mt-16 w-full flex justify-between items-center border-t border-white/5 pt-8 overflow-hidden">
           <div className="flex items-center gap-8">
               <div className="flex flex-col">
-                <span className="text-[10px] text-gray-600 uppercase font-bold tracking-tight mb-1">Last Sample</span>
-                <span className="text-[11px] font-mono text-white/40">{data?.timestamp ? new Date(data.timestamp).toLocaleTimeString() : 'N/A'}</span>
+                <span className="text-[10px] text-gray-600 uppercase font-bold tracking-tight mb-1">Última Muestra</span>
+                <span className="text-[11px] font-mono text-white/40">{data?.timestamp ? new Date(data.timestamp).toLocaleTimeString() : 'SIN DATOS'}</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-gray-600 uppercase font-bold tracking-tight mb-1">Source Node</span>
+                <span className="text-[10px] text-gray-600 uppercase font-bold tracking-tight mb-1">Nodo de Origen</span>
                 <span className="text-[11px] font-mono text-white/40">VPS_DIGITAL_OCEAN_147</span>
               </div>
           </div>

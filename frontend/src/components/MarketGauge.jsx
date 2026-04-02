@@ -14,7 +14,7 @@ const MarketGauge = ({ mpi = 0 }) => {
 
   return (
     <div className="flex flex-col items-center justify-center p-6 glass-card w-full max-w-sm">
-      <h3 className="text-gray-400 text-sm font-medium mb-4 tracking-wider uppercase">Market Pulse Index (MPI)</h3>
+      <h3 className="text-gray-400 text-sm font-medium mb-4 tracking-wider uppercase">Índice de Pulso de Mercado (MPI)</h3>
       <div className="relative w-48 h-24 overflow-hidden mb-4">
         {/* Semi-Circle Background */}
         <div className="absolute top-0 left-0 w-48 h-48 border-[12px] border-white/5 rounded-full"></div>
@@ -42,7 +42,7 @@ const MarketGauge = ({ mpi = 0 }) => {
         >
           {value.toFixed(1)}
         </motion.span>
-        <span className="text-xs text-gray-500 mt-1 font-semibold">SCORE 0-100</span>
+        <span className="text-xs text-gray-500 mt-1 font-semibold">PUNTUACIÓN 0-100</span>
       </div>
     </div>
   );

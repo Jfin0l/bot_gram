@@ -18,14 +18,14 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
 
   return (
     <div className="flex flex-col p-6 glass-card w-full max-w-lg">
-      <h3 className="text-gray-400 text-sm font-medium mb-6 tracking-wider uppercase">Volume Flow Dynamics</h3>
+      <h3 className="text-gray-400 text-sm font-medium mb-6 tracking-wider uppercase">Dinámica de Flujo de Volumen</h3>
       
       {/* Buy Pressure Bar */}
       <div className="mb-6">
         <div className="flex justify-between items-center mb-2">
           <div className="flex flex-col">
-            <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Buy Pressure</span>
-            <span className="text-[10px] text-gray-600 font-mono">Total Rotated: {formatVolume(buy_pressure)} USDT</span>
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Presión de Compra</span>
+            <span className="text-[10px] text-gray-600 font-mono">Rotación Total: {formatVolume(buy_pressure)} USDT</span>
           </div>
           <span className="text-sm font-bold text-premium-success">{buyPct.toFixed(1)}%</span>
         </div>
@@ -43,8 +43,8 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
       <div className="mb-10">
         <div className="flex justify-between items-center mb-2">
           <div className="flex flex-col">
-            <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Sell Pressure</span>
-            <span className="text-[10px] text-gray-600 font-mono">Total Rotated: {formatVolume(sell_pressure)} USDT</span>
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-tight">Presión de Venta</span>
+            <span className="text-[10px] text-gray-600 font-mono">Rotación Total: {formatVolume(sell_pressure)} USDT</span>
           </div>
           <span className="text-sm font-bold text-premium-danger">{sellPct.toFixed(1)}%</span>
         </div>
@@ -61,7 +61,7 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
       {/* Delta Surplus Visualization */}
       <div className="pt-6 border-t border-white/10">
         <div className="flex justify-between items-center mb-4">
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Delta Surplus (Net Rotation)</span>
+          <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Superávit Delta (Rotación Neta)</span>
           <span className={`text-lg font-black ${isPositive ? 'text-premium-success' : 'text-premium-danger'}`}>
             {isPositive ? '+' : ''}{delta_surplus.toFixed(2)} USDT
           </span>
@@ -86,9 +86,9 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
           </div>
         </div>
         <div className="flex justify-between mt-2 text-[10px] text-gray-600 font-mono tracking-tighter">
-          <span>HIGH SELL PRESSURE</span>
+          <span>ALTA PRESIÓN VENTA</span>
           <span className="text-white/20">NEUTRAL</span>
-          <span>HIGH BUY PRESSURE</span>
+          <span>ALTA PRESIÓN COMPRA</span>
         </div>
       </div>
     </div>

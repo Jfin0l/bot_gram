@@ -2,12 +2,12 @@ import React from 'react';
 import { motion } from 'framer-motion';
 
 const DepthWalls = ({ walls = [] }) => {
-  // Encontrar el volumen máximo para escalar barras
-  const maxVol = Math.max(...walls.map(w => w.volume), 1000);
+  // Encontrar el volumen máximo para escalar barras (evitar NaN)
+  const maxVol = Math.max(...walls.map(w => Number(w.volume) || 0), 1000);
 
   return (
     <div className="flex flex-col p-6 glass-card w-full">
-      <h3 className="text-gray-400 text-sm font-medium mb-6 tracking-wider uppercase">High-Frequency Depth Walls</h3>
+      <h3 className="text-gray-400 text-sm font-medium mb-6 tracking-wider uppercase">Muros de Liquidez (Alta Frecuencia)</h3>
       
       <div className="space-y-4">
         {walls.length === 0 ? (
@@ -52,9 +52,9 @@ const DepthWalls = ({ walls = [] }) => {
       <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between">
         <div className="flex items-center gap-2">
            <div className="w-2 h-2 rounded-full bg-premium-success shadow-[0_0_5px_rgba(16,185,129,0.5)]"></div>
-           <span className="text-[10px] text-gray-500 font-bold uppercase">Liquidity Health: Normal</span>
+           <span className="text-[10px] text-gray-500 font-bold uppercase">Estado de Liquidez: Normal</span>
         </div>
-        <span className="text-[9px] text-gray-600 font-mono">Detection: &gt;3 STD-DEV</span>
+        <span className="text-[9px] text-gray-600 font-mono">Detección: &gt;3 STD-DEV</span>
       </div>
     </div>
   );
