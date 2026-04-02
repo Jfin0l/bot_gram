@@ -9,7 +9,8 @@ import BenefitCalculator from './components/BenefitCalculator';
 function App() {
   const [useMock, setUseMock] = useState(false);
   const [exchange, setExchange] = useState('Binance');
-  const { data, status } = useMarketStream(useMock, 'USDT-COP', exchange);
+  const [currency, setCurrency] = useState('COP');
+  const { data, status } = useMarketStream(useMock, `USDT-${currency}`, exchange);
 
   return (
     <div className="min-h-screen w-full bg-premium-dark text-white p-6 md:p-12 lg:p-20 font-sans tracking-tight">
@@ -50,6 +51,8 @@ function App() {
               buyData={data?.buy_depth}
               exchange={exchange}
               onExchangeChange={setExchange}
+              currency={currency}
+              onCurrencyChange={setCurrency}
             />
         </div>
 
@@ -91,11 +94,11 @@ function App() {
       <footer className="mt-16 w-full flex justify-between items-center border-t border-white/5 pt-8 overflow-hidden">
           <div className="flex items-center gap-8">
               <div className="flex flex-col">
-                <span className="text-[10px] text-gray-600 uppercase font-bold tracking-tight mb-1">Última Muestra</span>
+                <span className="text-[10px] text-gray-600 uppercase font-black tracking-tight mb-1">Última Muestra</span>
                 <span className="text-[11px] font-mono text-white/40">{data?.timestamp ? new Date(data.timestamp).toLocaleTimeString() : 'SIN DATOS'}</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-gray-600 uppercase font-bold tracking-tight mb-1">Nodo de Origen</span>
+                <span className="text-[10px] text-gray-600 uppercase font-black tracking-tight mb-1">Nodo de Origen</span>
                 <span className="text-[11px] font-mono text-white/40">VPS_DIGITAL_OCEAN_147</span>
               </div>
           </div>

@@ -8,9 +8,13 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP', exchange = '
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('disconnected');
 
-  const getMockData = useCallback((ex = 'Binance') => {
-    // Simular precios diferentes por exchange
-    const basePrice = ex === 'Binance' ? 3620.5 : 3658.2;
+  const getMockData = useCallback((ex = 'Binance', p = 'USDT-COP') => {
+    // Simular precios diferentes por moneda y exchange
+    let basePrice = 3620.5;
+    if (p.includes('VES')) basePrice = ex === 'Binance' ? 36.2 : 36.8;
+    else if (p.includes('ARS')) basePrice = ex === 'Binance' ? 1020.5 : 1045.2;
+    else if (p.includes('CLP')) basePrice = ex === 'Binance' ? 940.2 : 955.5;
+    else basePrice = ex === 'Binance' ? 3620.5 : 3658.2; // Default COP
     
     return {
       mpi: { score: 75.5, state: 'BULLISH_STABILITY' },
@@ -28,19 +32,19 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP', exchange = '
       ],
       market_depth: [
         { price: basePrice + 0.5, flow: 85, type: 'sell' },
-        { price: basePrice + 2.2, flow: 45, type: 'sell' },
-        { price: basePrice + 5.5, flow: 92, type: 'sell' },
-        { price: basePrice + 8.1, flow: 30, type: 'sell' },
-        { price: basePrice + 12.9, flow: 65, type: 'sell' },
-        { price: basePrice + 15.0, flow: 15, type: 'sell' },
-        { price: basePrice + 18.4, flow: 88, type: 'sell' },
-        { price: basePrice + 22.8, flow: 10, type: 'sell' },
-        { price: basePrice + 25.0, flow: 55, type: 'sell' }
+        { price: basePrice + 1.2, flow: 45, type: 'sell' },
+        { price: basePrice + 2.5, flow: 92, type: 'sell' },
+        { price: basePrice + 3.1, flow: 30, type: 'sell' },
+        { price: basePrice + 4.9, flow: 65, type: 'sell' },
+        { price: basePrice + 6.0, flow: 15, type: 'sell' },
+        { price: basePrice + 8.4, flow: 88, type: 'sell' },
+        { price: basePrice + 12.8, flow: 10, type: 'sell' },
+        { price: basePrice + 15.0, flow: 55, type: 'sell' }
       ],
       buy_depth: [
         { price: basePrice - 0.5, flow: 80, type: 'buy' },
-        { price: basePrice - 2.0, flow: 40, type: 'buy' },
-        { price: basePrice - 4.5, flow: 90, type: 'buy' }
+        { price: basePrice - 1.0, flow: 40, type: 'buy' },
+        { price: basePrice - 2.5, flow: 90, type: 'buy' }
       ],
       timestamp: new Date().toISOString(),
       is_mock: true
@@ -50,7 +54,7 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP', exchange = '
   useEffect(() => {
     if (useMock) {
       const interval = setInterval(() => {
-        setData(getMockData(exchange));
+        setData(getMockData(exchange, pair));
         setStatus('connected (mock)');
       }, 3000);
       return () => clearInterval(interval);
@@ -70,7 +74,6 @@ export function useMarketStream(useMock = false, pair = 'USDT-COP', exchange = '
         const json = await response.json();
         
         if (isMounted) {
-          // Adaptar el formato de la API v3.2 consolidada al frontend
           const adaptedData = {
               mpi: json.mpi, 
               volume_flow: {
