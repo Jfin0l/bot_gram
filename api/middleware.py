@@ -20,7 +20,7 @@ class APIKeyMiddleware:
         
         # Whitelist para Frontend Estático y Endpoints públicos
         is_static = path.startswith("/assets/") or path in ["/", "/favicon.ico", "/vite.svg", "/index.html"]
-        is_public_api = path in ["/api/v1/ws/market-stream", "/api/v3/pulse"]
+        is_public_api = path in ["/api/v1/ws/market-stream", "/api/v3/pulse", "/api/v3/strategy"]
         
         if scope["type"] == "websocket":
             print(f"[WS-DEBUG] Received WebSocket connection. Path: '{path}'. is_public_api: {is_public_api}")
