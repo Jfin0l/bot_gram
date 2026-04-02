@@ -122,10 +122,10 @@ def get_config() -> Dict[str, Any]:
 CONFIG = {
     "pares": ["USDT-COP", "USDT-VES", "USDT-CLP", "USDT-ARS"],
     "monedas": {
-        "COP": {"rows": 20, "page": 3},
+        "COP": {"rows": 20, "page": 5},
         "VES": {"rows": 20, "page": 5},
-        "CLP": {"rows": 20, "page": 3},
-        "ARS": {"rows": 20, "page": 3}
+        "CLP": {"rows": 20, "page": 5},
+        "ARS": {"rows": 20, "page": 5}
     },
     "filas_tasa_remesa": 5,
     "ponderacion_volumen": True,

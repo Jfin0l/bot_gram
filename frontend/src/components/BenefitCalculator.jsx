@@ -33,42 +33,60 @@ const BenefitCalculator = ({
   if (strategyData.status === 'not_found' || strategyData.status === 'error') {
     const isNotFound = strategyData.status === 'not_found';
     return (
-        <div className="w-full p-16 glass-card border-premium-danger/30 bg-premium-danger/5 flex flex-col items-center gap-6">
+        <div className="w-full p-16 glass-card border-premium-danger/30 bg-premium-danger/5 flex flex-col items-center gap-8">
             <div className="w-16 h-16 rounded-full bg-premium-danger/20 flex items-center justify-center border border-premium-danger/40">
-                <span className="text-3xl">{isNotFound ? '📉' : '⚠️'}</span>
+                <span className="text-3xl">{isNotFound ? '⚖️' : '⚠️'}</span>
             </div>
-            <div className="text-center">
-                <h2 className="text-2xl font-black text-white uppercase tracking-tighter">
-                   {isNotFound ? 'Umbral Inalcanzable' : 'Error de Conexión'}
+            <div className="text-center max-w-2xl">
+                <h2 className="text-2xl font-black text-white uppercase tracking-tighter mb-4">
+                   {isNotFound ? 'Mercado muy Ajustado' : 'Fallo en Sincronización'}
                 </h2>
-                <p className="text-gray-400 text-sm mt-2 max-w-md mx-auto">
-                    {strategyData.message || 'No se pudo obtener una recomendación táctica para los parámetros actuales.'}
-                </p>
+                <div className="space-y-4">
+                    <p className="text-gray-300 text-base leading-relaxed">
+                        {isNotFound 
+                            ? `Para obtener un ${targetVal}% de profit neto, tendrías que posicionarte más allá del anuncio ${strategyData.max_positions_scanned || 50}, donde el mercado es menos líquido y la ejecución es más lenta.` 
+                            : 'No se pudo conectar con el motor de cálculo táctico.'}
+                    </p>
+                    {isNotFound && (
+                        <div className="p-4 bg-white/5 rounded-lg border border-white/10 text-sm text-gray-400 italic">
+                            💡 <strong className="text-white">Consejo para Merchants:</strong> En este momento, el spread del mercado es pequeño. Sugerimos bajar tu profit objetivo o reducir costos operativos para encontrar una posición competitiva en el <span className="text-premium-accent">Top 50</span>.
+                        </div>
+                    )}
+                </div>
+
                 {isNotFound && strategyData.details && (
-                  <div className="mt-4 p-3 bg-black/40 rounded border border-white/5 inline-block">
-                    <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Diagnóstico Técnico:</p>
-                    <div className="flex gap-4 text-xs font-mono">
-                      <span className="text-premium-accent">Profundidad: {strategyData.max_positions_scanned} ads</span>
-                      <span className="text-white/40">|</span>
-                      <span className="text-premium-danger">Gross Req: {strategyData.details.required_gross}%</span>
+                  <div className="mt-8 pt-6 border-t border-white/5">
+                    <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest mb-3">Diagnóstico Táctico (Avanzado)</p>
+                    <div className="flex justify-center gap-8 text-xs font-mono">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-gray-500">Analizados</span>
+                        <span className="text-white font-bold">{strategyData.max_positions_scanned} Ads</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="text-gray-500">Costo Op.</span>
+                        <span className="text-premium-danger font-bold">{strategyData.details.op_cost}%</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="text-gray-500">Gross Necesario</span>
+                        <span className="text-premium-accent font-bold">{strategyData.details.required_gross}%</span>
+                      </div>
                     </div>
                   </div>
                 )}
             </div>
             
-            <div className="flex gap-4">
+            <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
                 <button 
                   onClick={() => setTargetVal(Math.max(0.1, targetVal - 0.1))}
-                  className="px-6 py-2 bg-white/10 hover:bg-white/20 rounded text-[10px] font-bold uppercase transition-all"
+                  className="px-8 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all"
                 >
-                    Bajar Umbral a {(targetVal - 0.1).toFixed(1)}%
+                    Reducir Objetivo a {(targetVal - 0.1).toFixed(1)}%
                 </button>
-                <div className="h-full w-px bg-white/10" />
                 <button 
                   onClick={() => window.location.reload()}
-                  className="px-6 py-2 bg-premium-danger text-white rounded text-[10px] font-bold uppercase shadow-lg shadow-premium-danger/20"
+                  className="px-8 py-3 bg-gradient-to-r from-premium-danger to-red-700 text-white rounded-xl text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-premium-danger/20 hover:scale-105 transition-all"
                 >
-                    Reintentar Conexión
+                    Reintentar Sincronización
                 </button>
             </div>
         </div>
