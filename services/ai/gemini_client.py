@@ -9,8 +9,10 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 # Configuración del modelo vía REST API para máxima compatibilidad
-API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
-API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyAL2YUdAWpXpog1cMvB-sZzs3Wr0_4QB98")
+API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+# La llave se carga dinámicamente para asegurar que el .env esté cargado
+def get_api_key():
+    return os.getenv("GEMINI_API_KEY", "AIzaSyAL2YUdAWpXpog1cMvB-sZzs3Wr0_4QB98")
 
 SYSTEM_INSTRUCTION = """
 Eres FastMoney Analyst, un agente de inteligencia financiera especializado en arbitraje P2P.
@@ -36,14 +38,16 @@ Analizar los metadatos técnicos (JSON) proporcionados y responder a las consult
 
 class GeminiAnalyst:
     def __init__(self):
-        self.api_key = API_KEY
-        if not self.api_key:
-            logger.error("❌ GEMINI_API_KEY no encontrada.")
+        pass
 
     async def ask(self, query: str, context: List[dict], user_cost: float = 0.0, allowance: float = 5000.0) -> str:
         """
         Envía la consulta a Gemini vía REST API (HTTPX).
         """
+        api_key = get_api_key()
+        if not api_key:
+            return "⚠️ Error: GEMINI_API_KEY no encontrada."
+
         context_json = json.dumps(context, indent=2, ensure_ascii=False)
         
         # Estructura del payload según Google AI Studio
@@ -73,7 +77,7 @@ class GeminiAnalyst:
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.post(
-                    f"{API_URL}?key={self.api_key}",
+                    f"{API_URL}?key={api_key}",
                     json=payload,
                     headers=headers
                 )
