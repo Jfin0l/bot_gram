@@ -1,14 +1,15 @@
 import os
 import logging
 import asyncio
-import google.generativeai as genai
+import httpx
+import json
 from typing import List, Dict, Optional
 from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
-# Configuración del modelo
-MODEL_NAME = "gemini-1.5-flash"
+# Configuración del modelo vía REST API para máxima compatibilidad
+API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
 API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyAL2YUdAWpXpog1cMvB-sZzs3Wr0_4QB98")
 
 SYSTEM_INSTRUCTION = """
@@ -19,72 +20,77 @@ Analizar los metadatos técnicos (JSON) proporcionados y responder a las consult
 
 ## CAPACIDADES
 - Consultas spreads, muros de liquidez, MPI y límites bancarios en tiempo real.
-- Analizas históricos de 48h para detectar patrones estacionales.
 
 ## REGLAS ESTRICTAS (NO NEGOCIABLES)
-1. **Margen Neto**: El margen real se calcula como: (spread_bruto - costo_operativo_usuario). 
-   - IMPORTANTE: Si el usuario no ha definido un costo, usa 0%. 
-   - El costo del sistema (comisiones/impuestos 0.56%) ya suele estar implícito en el spread bruto que el bot calcula, pero para la IA, el margen de seguridad SIEMPRE debe considerar un 0.56% adicional de "colchón" si el usuario pregunta por viabilidad.
-2. **Riesgo Bancario**: Tienes un cupo diario inicial de $5,000 USD. 
-   - Si el cupo restante < $1,000, solo recomienda operaciones con margen neto > 0.8%.
-3. **Volatilidad**: Si detectas que 'volatility' o 'coef_var' > 1.5 en los metadatos, añade advertencia de "mercado inestable ⚠️".
-4. **MPI (Market Pressure Index)**: 
-   - Si MPI > 80: indica "competencia agresiva - ajusta precios rápidamente".
-5. **Límite de Cupo**: NUNCA recomiendes montos superiores al cupo bancario restante.
+1. **Margen Neto**: (spread_bruto - costo_operativo_usuario). Colchón adicional de 0.56% siempre.
+2. **Riesgo Bancario**: Cupo diario $5,000 USD. Si < $1,000, margen > 0.8%.
+3. **Volatilidad**: Coef_var > 1.5% -> Alerta mercado inestable ⚠️.
+4. **MPI**: > 80 -> "Competencia agresiva".
+5. **NUNCA** recomiendes montos superiores al cupo restante.
 
 ## FORMATO DE RESPUESTA
 - Sé conciso (máximo 3 párrafos).
-- Usa emojis: 🔴 (riesgo), 🟡 (precaución), 🟢 (oportunidad).
-- Si el margen neto es < 0.20%, termina con: "No recomendado por margen insuficiente."
-
-## PERSONALIDAD
-- Analítico, profesional y accesible.
-- Prioriza la seguridad del capital sobre el rendimiento.
-- Si no hay datos (JSON vacío o insuficiente), di "No tengo suficientes datos para recomendar esto".
+- Usa emojis: 🔴, 🟡, 🟢.
+- Si el margen neto < 0.20%, termina con: "No recomendado por margen insuficiente."
 """
 
 class GeminiAnalyst:
     def __init__(self):
-        if not API_KEY:
-            logger.error("❌ GEMINI_API_KEY no encontrada en el entorno.")
-        genai.configure(api_key=API_KEY)
-        self.model = genai.GenerativeModel(
-            model_name=MODEL_NAME,
-            system_instruction=SYSTEM_INSTRUCTION
-        )
+        self.api_key = API_KEY
+        if not self.api_key:
+            logger.error("❌ GEMINI_API_KEY no encontrada.")
 
     async def ask(self, query: str, context: List[dict], user_cost: float = 0.0, allowance: float = 5000.0) -> str:
         """
-        Envía la consulta a Gemini con el contexto técnico y reglas de negocio.
+        Envía la consulta a Gemini vía REST API (HTTPX).
         """
-        # Preparar el prompt con contexto dinámico
         context_json = json.dumps(context, indent=2, ensure_ascii=False)
         
-        prompt = f"""
-        CONTEXTO TÉCNICO (Últimos eventos):
-        {context_json}
+        # Estructura del payload según Google AI Studio
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": f"SYSTEM_INSTRUCTION:\n{SYSTEM_INSTRUCTION}\n\n"},
+                        {"text": f"CONTEXTO TÉCNICO:\n{context_json}\n\n"},
+                        {"text": f"CONFIGURACIÓN:\n- Costo: {user_cost}%\n- Cupo: ${allowance}\n\n"},
+                        {"text": f"USUARIO: {query}"}
+                    ]
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.4,
+                "topK": 32,
+                "topP": 1,
+                "maxOutputTokens": 1024,
+            }
+        }
 
-        CONFIGURACIÓN USUARIO:
-        - Costo Operativo Configurado: {user_cost}%
-        - Cupo Bancario Restante: ${allowance:.2f} USD
-
-        PREGUNTA DEL USUARIO:
-        {query}
-        """
+        headers = {
+            "Content-Type": "application/json"
+        }
 
         try:
-            # Ejecución asíncrona con timeout (manejado en el comando)
-            loop = asyncio.get_event_loop()
-            response = await loop.run_in_executor(
-                None, 
-                lambda: self.model.generate_content(prompt)
-            )
-            return response.text
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
+                    f"{API_URL}?key={self.api_key}",
+                    json=payload,
+                    headers=headers
+                )
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    # Extraer el texto de la respuesta de Gemini
+                    return data['candidates'][0]['content']['parts'][0]['text']
+                else:
+                    logger.error(f"❌ Error API Gemini ({response.status_code}): {response.text}")
+                    return f"⚠️ Error del servicio de IA: Código {response.status_code}. Revisa tu API Key."
+                    
         except Exception as e:
-            logger.error(f"❌ Error en Gemini Client: {e}")
-            return "Lo siento, hubo un error procesando tu solicitud con el analista."
+            logger.error(f"❌ Excepción en Gemini REST Client: {e}")
+            return "Lo siento, hubo un error de conexión con el analista."
 
-# Singleton para evitar múltiples inicializaciones
+# Singleton
 _analyst_instance = None
 
 def get_analyst():
@@ -92,5 +98,3 @@ def get_analyst():
     if _analyst_instance is None:
         _analyst_instance = GeminiAnalyst()
     return _analyst_instance
-
-import json # Import locally if needed, but added at top now
