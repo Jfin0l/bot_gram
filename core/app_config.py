@@ -146,7 +146,7 @@ import logging
 
 # Cargar variables del entorno (.env) si está disponible
 try:
-    
+    from dotenv import load_dotenv
     load_dotenv()
 except Exception:
     # dotenv no instalado en el entorno de pruebas; asumimos variables de entorno externas
