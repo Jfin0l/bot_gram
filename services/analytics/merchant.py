@@ -238,7 +238,7 @@ def _format_merchant_list(merchants: List[Tuple], title: str, side_desc: str = "
     return "\n".join(lines)
 
 
-def _build_merchant_profile(name: str, pair: str) -> str:
+def _build_merchant_profile(name: str, pair: str, user_id: str = None) -> str:
     """
     Construye el perfil detallado de un merchant específico cruzando RAM y DB.
     
@@ -368,7 +368,7 @@ def _build_merchant_profile(name: str, pair: str) -> str:
                     lines.append(f"• Posición actual (venta): <b>#{i}</b>")
                     break
 
-    return "\n".join(lines) + ai_meta(meta)
+    return "\n".join(lines) + ai_meta(meta, user_id)
 
 
 def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
@@ -494,7 +494,7 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
             "count": len(bigs),
             "top_participants": [b[0] for b in sorted(bigs, key=lambda x: x[1], reverse=True)[:5]]
         }
-        return "\n".join(lines) + ai_meta(meta)
+        return "\n".join(lines) + ai_meta(meta, user_id)
 
     # ===========================================
     # CASO 6: Búsqueda por nombre parcial
@@ -568,7 +568,7 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
             "count": len(rows),
             "best_spread": abs(((rows[0][4] or 0) - (rows[0][5] or 0)) / (rows[0][5] or 1) * 100) if rows else 0
         }
-        return "\n".join(lines) + ai_meta(meta)
+        return "\n".join(lines) + ai_meta(meta, user_id)
 
     # ===========================================
     # CASO 9: Merchants rápidos
@@ -621,7 +621,7 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
             "pair": pair,
             "count": len(rows)
         }
-        return "\n".join(lines) + ai_meta(meta)
+        return "\n".join(lines) + ai_meta(meta, user_id)
 
     # Si el token es puramente numérico o muy corto y no es comando, ignorar
     if not token or token == 'top':
@@ -662,7 +662,7 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
 
     if not stats:
         # Fallback a la versión de RAM
-        ram_profile = _build_merchant_profile(name, pair)
+        ram_profile = _build_merchant_profile(name, pair, user_id)
         # Si el perfil de RAM dice "sin actividad", entonces el merchant realmente no existe o está inactivo
         if "sin actividad" in ram_profile.lower():
             return f"⚠️ <b>Merchant no encontrado:</b> <code>@{name}</code>\n<i>No se detectó actividad en las últimas 24h en {pair}.</i>"
@@ -719,4 +719,4 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
         "confiabilidad": stats['confiabilidad']
     }
 
-    return "\n".join(lines) + ai_meta(meta)
+    return "\n".join(lines) + ai_meta(meta, user_id)

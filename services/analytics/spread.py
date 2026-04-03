@@ -306,7 +306,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             f"• Precio Compra (User): {format_num(buys[idx].price)}\n"
             f"• Precio Venta (User): {format_num(sells[idx].price)}\n"
             f"{survival_text}"
-        ) + ai_meta({"type": "spread_position", "pos": token, "spread": sp, "vol": vol})
+        ) + ai_meta({"type": "spread_position", "pos": token, "spread": sp, "vol": vol}, user_id)
 
     # ===========================================
     # CASO 3: Rango numérico (ej. /spread 10-20)
@@ -413,7 +413,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             lines.append(
                 "💡 *Usa /spread N para ver detalles de una posición específica*")
 
-            return "\n".join(lines) + ai_meta({"type": "spread_percent_range", "matches": len(matches)})
+            return "\n".join(lines) + ai_meta({"type": "spread_percent_range", "matches": len(matches)}, user_id)
 
         # Si es un solo porcentaje (ej. /spread 1.25%)
         else:

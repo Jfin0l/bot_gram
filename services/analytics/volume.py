@@ -11,9 +11,9 @@ def handle_volume(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
     if token == 'flow':
         return handle_volume_flow(pair, user_id=user_id)
 
-    return _handle_volume_static(pair)
+    return _handle_volume_static(pair, user_id=user_id)
 
-def _handle_volume_static(pair: str) -> str:
+def _handle_volume_static(pair: str, user_id: str = None) -> str:
     rw = get_global()
     if not rw:
         return "⚠️ RAM no inicializada. Inicia el worker."
@@ -82,7 +82,7 @@ def _handle_volume_static(pair: str) -> str:
         "top_share": (sorted_merchants[0][1]/total_market_vol) if sorted_merchants and total_market_vol > 0 else 0
     }
 
-    return "\n".join(lines) + ai_meta(meta)
+    return "\n".join(lines) + ai_meta(meta, user_id)
 
 def handle_volume_flow(pair: str, user_id: str = None) -> str:
     """Análisis de Rotación de Flujo Real (v3.1)."""
@@ -149,4 +149,4 @@ def handle_volume_flow(pair: str, user_id: str = None) -> str:
         "velocity_sell": velocity['sell']
     }
     
-    return "\n".join(lines) + ai_meta(info)
+    return "\n".join(lines) + ai_meta(info, user_id)

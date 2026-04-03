@@ -89,7 +89,7 @@ def handle_depth(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -
                 ad = w['ad']
                 lines.append(f"• Pos #{w['pos']}: <b>{format_vol(ad.quantity)} USDT</b> a {format_num(ad.price)}\n  Fingerprint: <code>{w['fingerprint']}</code> | {w['class']}")
         
-        return "\n".join(lines)
+        return "\n".join(lines) + ai_meta({"type": "muros", "pair": pair, "buy_walls": len(buy_walls), "sell_walls": len(sell_walls)}, user_id)
 
     # Caso estándar con Slippage y Muros resumidos
     def calculate_slippage(ads, target_usdt):
@@ -164,4 +164,4 @@ def handle_depth(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -
         if sell_walls: lines.append(f"• {len(sell_walls)} Resistencias (SELL)")
         lines.append("<i>Usa <code>/depth muro</code> para ver detalles.</i>")
 
-    return "\n".join(lines) + ai_meta({"type": "depth_analysis", "pair": pair})
+    return "\n".join(lines) + ai_meta({"type": "depth_analysis", "pair": pair, "thermal": thermal, "buys_walls": len(buy_walls), "sell_walls": len(sell_walls)}, user_id)
