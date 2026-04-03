@@ -71,24 +71,29 @@ class GeminiAnalyst:
         }
 
         headers = {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            "X-goog-api-key": api_key
         }
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.post(
-                    f"{API_URL}?key={api_key}",
+                    API_URL, # No key in URL
                     json=payload,
                     headers=headers
                 )
                 
                 if response.status_code == 200:
                     data = response.json()
-                    # Extraer el texto de la respuesta de Gemini
                     return data['candidates'][0]['content']['parts'][0]['text']
                 else:
-                    logger.error(f"❌ Error API Gemini ({response.status_code}): {response.text}")
-                    return f"⚠️ Error del servicio de IA: Código {response.status_code}. Revisa tu API Key."
+                    error_msg = response.text
+                    logger.error(f"❌ Error API Gemini ({response.status_code}): {error_msg}")
+                    # Si recibimos un 403, intentamos dar una pista al usuario
+                    hint = ""
+                    if response.status_code == 403:
+                        hint = " (Es posible que tu API Key no tenga habilitada la API de Gemini en Google Cloud Console o esté restringida por IP/Región)."
+                    return f"⚠️ Error del servicio de IA: Código {response.status_code}{hint}"
                     
         except Exception as e:
             logger.error(f"❌ Excepción en Gemini REST Client: {e}")
