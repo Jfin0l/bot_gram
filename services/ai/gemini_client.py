@@ -5,6 +5,7 @@ import httpx
 import json
 from typing import List, Dict, Optional
 from datetime import datetime, timezone
+logger = logging.getLogger(__name__)
 
 # El enlace base y modelos se definirán dentro de la clase para permitir Fallback dinámico.
 BASE_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
