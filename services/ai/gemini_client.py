@@ -6,10 +6,8 @@ import json
 from typing import List, Dict, Optional
 from datetime import datetime, timezone
 
-logger = logging.getLogger(__name__)
-
-# Configuración del modelo vía REST API para máxima compatibilidad
-API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
+# El enlace base y modelos se definirán dentro de la clase para permitir Fallback dinámico.
+BASE_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 # La llave se carga dinámicamente para asegurar que el .env esté cargado
 def get_api_key():
     return os.getenv("GEMINI_API_KEY")
@@ -70,34 +68,60 @@ class GeminiAnalyst:
             }
         }
 
+        models_to_try = [
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-3-flash-preview",
+            "gemini-2.0-flash",
+            "gemini-1.5-pro"
+        ]
+
         headers = {
             "Content-Type": "application/json",
             "X-goog-api-key": api_key
         }
 
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                response = await client.post(
-                    API_URL, # No key in URL
-                    json=payload,
-                    headers=headers
-                )
-                
-                if response.status_code == 200:
-                    data = response.json()
-                    return data['candidates'][0]['content']['parts'][0]['text']
-                else:
-                    error_msg = response.text
-                    logger.error(f"❌ Error API Gemini ({response.status_code}): {error_msg}")
-                    # Si recibimos un 403, intentamos dar una pista al usuario
-                    hint = ""
-                    if response.status_code == 403:
-                        hint = " (Es posible que tu API Key no tenga habilitada la API de Gemini en Google Cloud Console o esté restringida por IP/Región)."
-                    return f"⚠️ Error del servicio de IA: Código {response.status_code}{hint}"
+        last_error = ""
+        last_code = 0
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            for model_name in models_to_try:
+                endpoint = f"{BASE_API_URL}{model_name}:generateContent"
+                try:
+                    logger.info(f"Intentando con modelo: {model_name}...")
+                    response = await client.post(
+                        endpoint,
+                        json=payload,
+                        headers=headers
+                    )
                     
-        except Exception as e:
-            logger.error(f"❌ Excepción en Gemini REST Client: {e}")
-            return "Lo siento, hubo un error de conexión con el analista."
+                    if response.status_code == 200:
+                        data = response.json()
+                        return data['candidates'][0]['content']['parts'][0]['text']
+                    else:
+                        last_code = response.status_code
+                        last_error = response.text
+                        logger.warning(f"⚠️ Modelo {model_name} falló con {response.status_code}.")
+                        # Si es 403, es un problema de permisos fatales, no seguimos intentando
+                        if response.status_code == 403:
+                            break
+                        # De lo contrario (404 no encontrado, 503 sobrecarga), intentamos el siguiente
+                        continue
+                        
+                except Exception as e:
+                    logger.warning(f"⚠️ Falla de conexión con {model_name}: {e}")
+                    last_error = str(e)
+                    continue
+
+        # Si llegamos aquí, ningún modelo funcionó
+        hint = ""
+        if last_code == 403:
+            hint = " (Problema de permisos o API bloqueada)."
+        elif last_code == 404:
+            hint = " (Modelo no encontrado en tu plan de Google)."
+            
+        logger.error(f"❌ Todos los modelos fallaron. Último error ({last_code}): {last_error}")
+        return f"⚠️ Error del servicio de IA: No hay modelos disponibles en este momento (Último código: {last_code}){hint}"
 
 # Singleton
 _analyst_instance = None
