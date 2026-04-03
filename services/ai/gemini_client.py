@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 # Configuración del modelo vía REST API para máxima compatibilidad
-API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
 # La llave se carga dinámicamente para asegurar que el .env esté cargado
 def get_api_key():
     return os.getenv("GEMINI_API_KEY")
