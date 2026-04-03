@@ -1292,9 +1292,13 @@ async def cmd_ia(update, context):
                 parse_mode="HTML"
             )
         except Exception as e:
-            logger.error(f"Error en IA Engine: {e}")
-            await status_msg.edit_text("❌ No pude analizar el mercado en este momento (IA Engine Error).")
+            import traceback
+            error_details = traceback.format_exc()
+            logger.error(f"Error en IA Engine: {error_details}")
+            # Enviar el error exacto al usuario para depuración en vivo
+            await status_msg.edit_text(f"❌ Error interno (IA Engine):\n\n`{str(e)}`\n\nPor favor, pega esto en el chat.", parse_mode="Markdown")
 
     except Exception as e:
-        logger.error(f"Error general en cmd_ia: {e}")
-        await update.message.reply_text("❌ Hubo un error crítico al intentar consultar al analista.")
+        import traceback
+        logger.error(f"Error general en cmd_ia: {traceback.format_exc()}")
+        await update.message.reply_text(f"❌ Hubo un error crítico:\n`{str(e)}`", parse_mode="Markdown")
