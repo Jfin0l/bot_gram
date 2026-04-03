@@ -22,9 +22,16 @@ def format_vol(val):
         return str(val)
 
 
-def ai_meta(data_dict: dict) -> str:
-    """Metadatos para IA totalmente discretos (v3.2)."""
+def ai_meta(data_dict: dict, user_id: str = None) -> str:
+    """
+    Metadatos para IA totalmente discretos (v4.2).
+    Si se proporciona user_id, registra el evento en el historial del usuario.
+    """
     try:
+        if user_id:
+            from services.ai.context import register_ai_event
+            register_ai_event(user_id, data_dict)
+
         json_str = json.dumps(data_dict, separators=(',', ':'), ensure_ascii=False)
         # Separador invisible (Braille blank) + Spoiler con tag mínimo
         return f"\n\n\u2800<tg-spoiler>AI:{json_str}</tg-spoiler>"

@@ -1192,3 +1192,99 @@ async def cmd_depth(update, context):
 @rate_limited("/market")
 async def cmd_market(update, context):
     await _wrap_analytics(update, context, handle_market)
+
+@rate_limited("/ia")
+async def cmd_ia(update, context):
+    """
+    Motor de Consultoría P2P con IA (Gemini 1.5 Flash).
+    Usa el motor híbrido Router -> Context -> LLM.
+    """
+    chat_id = update.effective_chat.id
+    user_id = str(chat_id)
+    query_text = " ".join(context.args) if context.args else ""
+    
+    if not query_text:
+        await update.message.reply_text(
+            "📍 <b>FastMoney IA Analyst</b>\n\n"
+            "Hazme preguntas sobre el mercado, por ejemplo:\n"
+            "• <i>¿Es buen momento para comprar?</i>\n"
+            "• <i>Si mi costo es 0.5% ¿Soy rentable ahora?</i>\n"
+            "• <i>Analiza la volatilidad de Bybit.</i>\n\n"
+            "💡 Usa <code>/spread</code>, <code>/volume</code>, etc., para alimentar mi memoria.",
+            parse_mode="HTML"
+        )
+        return
+
+    # 1. Routing Híbrido (RAM vs IA)
+    from services.ai.router import analyze_intent
+    intent, is_complex = analyze_intent(query_text)
+    
+    # 2. Si es una consulta directa a RAM (ej: /ia spread), redirigir
+    if not is_complex:
+        if "spread" in query_text.lower():
+            await cmd_spread(update, context)
+            return
+        elif "market" in query_text.lower() or "micro" in query_text.lower():
+            await cmd_market(update, context)
+            return
+        elif "volume" in query_text.lower():
+            await cmd_volume(update, context)
+            return
+
+    # 3. Consultoría con IA
+    status_msg = await update.message.reply_text("⏳ <b>Analizando mercado...</b>", parse_mode="HTML")
+    
+    try:
+        import asyncio
+        from services.ai.gemini_client import get_analyst
+        from services.ai.context import get_user_context
+        from core.user_db import get_user_operational_cost
+        
+        analyst = get_analyst()
+        user_ctx = get_user_context(user_id)
+        
+        # Obtener datos de configuración del usuario
+        cost = get_user_operational_cost(user_id)
+        
+        # Detección de costo manual en el prompt de forma simple (Regla de Usuario)
+        # ej: "si mi costo es del 0.8% ..."
+        import re
+        cost_match = re.search(r"costo (?:es |del )?([0-9.]+)", query_text.lower())
+        if cost_match:
+            try:
+                cost = float(cost_match.group(1))
+                logger.info(f"AI: Overriding cost with {cost} from prompt for {user_id}")
+            except Exception: pass
+
+        # Ejecución con timeout estricto (8 segundos)
+        try:
+            response = await asyncio.wait_for(
+                analyst.ask(
+                    query=query_text, 
+                    context=user_ctx.get_context_summary(),
+                    user_cost=cost,
+                    allowance=user_ctx.allowance_usd
+                ),
+                timeout=8.0
+            )
+
+            # Consumo de cupo simulado si la IA sugiere una operación (placeholder lógico simple)
+            # Si el texto menciona transar, descontamos arbitrariamente por ahora si es recomendación explícita
+            if any(x in response.lower() for x in ["recomiendo", "🟢", "compra", "venta"]):
+                # Simulación: supongamos $500 por cada recomendación aceptada/sugerida
+                user_ctx.consume_allowance(500.0)
+
+            await status_msg.edit_text(response, parse_mode="Markdown")
+            
+        except asyncio.TimeoutError:
+            await status_msg.edit_text(
+                "⚠️ <b>Timeout excedido.</b>\n\nNo pude analizar la situación ahora mismo. Inténtalo en unos minutos o consulta los datos directos con <code>/spread</code>.", 
+                parse_mode="HTML"
+            )
+        except Exception as e:
+            logger.error(f"Error en IA Engine: {e}")
+            await status_msg.edit_text("❌ No pude analizar el mercado en este momento (IA Engine Error).")
+
+    except Exception as e:
+        logger.error(f"Error general en cmd_ia: {e}")
+        await update.message.reply_text("❌ Hubo un error crítico al intentar consultar al analista.")

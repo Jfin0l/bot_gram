@@ -175,4 +175,4 @@ def handle_volatility(args: List[str], pair: str = 'USDT-COP', user_id: str = No
         "confidence": max(0, 100 - coef_var*10)
     }
 
-    return "\n".join(lines) + ai_meta(meta)
+    return "\n".join(lines) + ai_meta(meta, user_id)

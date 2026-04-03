@@ -123,10 +123,10 @@ def _format_spread_result(title: str, spreads: List[float], vols: List[float],
         lines.append(f"• <b>Spread Neto: {survival_spread:.2f}%</b> ({status_net})")
         lines.append(f"<i>Fórmula: (Bruto {avg_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
 
-    return "\n".join(lines) + ai_meta(meta)
+    return "\n".join(lines) + ai_meta(meta, user_id)
 
 
-def _format_heat_map(pair: str, metrics: List[dict], period_name: str, user_cost_pct: float = 0.0) -> str:
+def _format_heat_map(pair: str, metrics: List[dict], period_name: str, user_cost_pct: float = 0.0, user_id: str = None) -> str:
     """Genera una visualización de mapa de calor basada en bloques temporales."""
     if not metrics:
         return f"⚠️ No hay suficientes datos históricos para generar el reporte {period_name}."

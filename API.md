@@ -1,4 +1,4 @@
-# FastMoney API Reference (v4.0)
+# FastMoney API Reference (v5.0)
 
 Este documento detalla los endpoints REST, WebSockets y las herramientas MCP para la comunicación con FastMoney Bot P2P.
 
@@ -14,13 +14,30 @@ Todos los endpoints (excepto los públicos en `/v1/ws`) requieren el header `x-a
 **Función:** Heartbeat consolidado de inteligencia P2P diseñado para ser consumido por IAs (LLMs/Agentes).
 
 *   **Esquema de Respuesta (Semántica):**
-    *   `description`: Resumen del propósito del endpoint.
     *   `mpi`: Objeto con `score` (0-100) y `state` (Fase de mercado).
+    *   `buy_depth` / `market_depth`: Libro de órdenes en bruto (Top 100).
     *   `flow`: Métricas de rotación real. incluye `velocity` (USDT/min).
-    *   `context_hint`: Pistas de interpretación para el Agente (ej. "Designed for MCP").
 *   **Ejemplo `curl`:**
     ```bash
     curl -H "x-api-key: your_key" "http://localhost:8000/api/v3/pulse?pair=USDT-COP"
+    ```
+
+---
+
+## 📈 Strategic Execution Interface (v5)
+
+### `GET /api/v3/strategy`
+**Función:** Motor táctico de posicionamiento. Calcula el puesto óptimo en el mercado para alcanzar un beneficio neto configurado.
+
+*   **Parámetros:**
+    *   `target_spread` (float): Profit neto deseado (ej. `0.2`).
+    *   `op_cost` (float): Costo operativo total (ej. `0.5`).
+*   **Lógica de Salida:**
+    *   `recommended_pos`: El primer anuncio en el libro que garantiza tu rentabilidad tras costos.
+    *   `market_block`: Ventana de 10 anuncios adyacentes centrada en tu puesto objetivo para análisis de competencia.
+*   **Ejemplo `curl`:**
+    ```bash
+    curl -H "x-api-key: your_key" "http://localhost:8000/api/v3/strategy?pair=USDT-COP&target_spread=0.5&op_cost=0.5"
     ```
 
 ---

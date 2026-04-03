@@ -1,4 +1,4 @@
-# FastMoney — Metodología de Microestructura P2P (v4.5)
+# FastMoney — Metodología de Microestructura P2P (v5.0)
 
 Este documento detalla la lógica científica detrás de la Terminal FastMoney, diseñada para ser agnóstica a la moneda y el exchange.
 
@@ -10,7 +10,7 @@ La terminal opera bajo el principio de **Abstracción de Símbolo**. No existen 
 1.  **Scraping & Rate Limit Defense:** El worker consulta la liquidez del mercado a intervalos fijos y relajados de **60 segundos** (`ingest_interval`). Esto nos nutre de un flujo casi en tiempo real para el modelo predictivo, pero matemáticamente asegura **nunca** activar los limitadores de tráfico ("API Bans" o HTTP 429) de Binance u otros exchanges, pues el consumo de cuota de red es minúsculo en comparación con herramientas arcaicas.
 2.  **Storage Conservador:** Mientras el modelo en RAM vive minuto a minuto, el volcado a la base de datos histórica (`snapshot_interval`) se ejecuta apenas **cada 10 minutos** usando un Thread Pool. Esto salva el disco I/O de cuellos de botella (`database is locked`) y detiene la explosión de memoria.
 3.  **Ad Object Optimizados:** Cada anuncio se convierte en un objeto estándar (`price`, `quantity`, `side`, etc.) forzado por `@dataclass(slots=True)`, matando por completo la costosa asignación de diccionarios subyacentes de Python, reduciendo el peso de lectura drásticamente.
-4.  **RAM Window:** Se almacenan únicamente las últimas **3 horas** operativas (`RAM_WINDOW_HOURS`) usando búferes circulares de alta velocidad (Deque). Nada se estanca.
+4.  **RAM Window:** Se almacenan únicamente las últimas **3 horas** operativas (`RAM_WINDOW_HOURS`) usando búferes circulares de alta velocidad (Deque). Captura una profundidad de hasta **100 anuncios** por lado.
 
 ---
 
@@ -54,20 +54,24 @@ Clasifica el flujo real entre:
 
 ---
 
-## 4. Effective Depth Velocity (EDV) - v4.2
+## 4. Effective Depth Velocity (EDV) - v5.0
 
 Segmentación del Order Book para encontrar el `Optimal_Rank`:
 *   **Rango A (1-10):** Alta competitividad, baja latencia.
 *   **Rango B (11-40):** Liquidez estable, menor presión de refresco.
-*   **Rango C (41-100):** Profundidad de reserva.
+*   **Rango C (41-100):** Profundidad de reserva para estrategias de alto margen.
 
 ---
 
-## 5. Survival Analysis (Net Profitability)
+## 5. Strategic Positioning Logic (v5.0)
 
-Cálculo de rentabilidad real basado en el costo operativo configurado por el usuario:
-$$Survival\_Spread = (Spread\_Bruto) - (Costo\_Usuario\%)$$
-Permite prever si una posición es rentable tras impuestos (ej: 4x1000) y comisiones de exchange.
+El nuevo motor táctico permite al Merchant simular su posición (POS) ideal:
+
+1.  **Cálculo de Spread Bruto (Gross):** Se calcula el diferencial entre el anuncio de compra (Merchant vende) y venta (Merchant compra) en cada rango de profundidad:
+    $$Gross\_Spread = \frac{Sell\_Price - Buy\_Price}{Buy\_Price} \times 100$$
+2.  **Cálculo de Beneficio Neto (Net):** Resta los costos operativos (incluyendo comisiones de exchange y spread bancario):
+    $$Net\_Profit = Gross\_Spread - Op\_Cost\%$$
+3.  **Búsqueda de Posición (POS):** Itera linealmente por los primeros **100 anuncios** hasta encontrar la primera posición donde $Net\_Profit \geq Target\_Spread$.
 
 ---
 

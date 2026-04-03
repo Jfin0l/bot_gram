@@ -233,4 +233,4 @@ def handle_market(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         f"💡 <i>El MPI mide la agresividad competitiva mediante análisis de microestructura.</i>"
     ]
     
-    return "\n".join(lines) + processor.ai_meta(data)
+    return "\n".join(lines) + ai_meta(data, user_id)

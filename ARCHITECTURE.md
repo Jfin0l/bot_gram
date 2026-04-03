@@ -1,4 +1,4 @@
-# FastMoney Bot P2P — Arquitectura Técnica (v3.5)
+# FastMoney Bot P2P — Arquitectura Técnica (v5.0)
 
 Este documento describe la infraestructura, el modelo de datos y las optimizaciones de recursos diseñadas para mantener la Terminal de Inteligencia FastMoney operando bajo restricciones estrictas de hardware (VPS < 1GB RAM).
 
@@ -7,14 +7,12 @@ Este documento describe la infraestructura, el modelo de datos y las optimizacio
 FastMoney no es un programa único, sino un ecosistema de tres procesos paralelos orquestados por **PM2**:
 
 1.  **The Ingestion Worker (`run_worker.py`):**
-    *   **Función:** Scrapear datos P2P, inyectarlos en la **RAM Window** y ejecutar los algoritmos de detección (MPI, Walls, Rotation).
-    *   **Naturaleza:** CPU/Network intensivo. Es el único que escribe en la memoria volátil de corto plazo.
+    *   **Función:** Scrapear P2P (100 ads), inyectarlos en la **RAM Window** y transmitirlos a la API vía `/api/v3/pulse/internal`.
+    *   **Naturaleza:** CPU/Network intensivo. Es el único que escribe en la memoria volátil.
 2.  **The Telegram Bot (`run_bot.py`):**
-    *   **Función:** Interfaz de usuario vía Telegram. Consulta la base de datos (SQLite) para análisis históricos y la RAM para análisis en tiempo real.
-    *   **Naturaleza:** Event-driven (I/O intensivo).
-3.  **The API Gateway (`api/main.py`):**
-    *   **Función:** Servidor FastAPI que expone los datos de la RAM Window al Dashboard Web. Maneja WebSockets para streaming en vivo.
-    *   **Naturaleza:** Concurrencia masiva.
+    *   **Función:** Interfaz vía Telegram. Consulta SQLite para históricos y RAM para tiempo real.
+3.  **The API Gateway & Strategy Engine (`api/main.py`):**
+    *   **Función:** Servidor FastAPI. Procesa lógica de posicionamiento estratégico en `/api/v3/strategy` y maneja WebSockets para el Dashboard.
 
 ## 2. El Puente Sincrónico (Data Bridge)
 

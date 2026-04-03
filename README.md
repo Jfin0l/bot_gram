@@ -1,12 +1,13 @@
-# FastMoney Bot P2P — Terminal de Inteligencia P2P v4.6
+# FastMoney Bot P2P — Terminal de Inteligencia P2P v5.0
 
 Terminal analítica de alta precisión para el mercado P2P. Diseñada bajo principios académicos de microestructura de mercado, proporcionando a traders herramientas para la toma de decisiones basada en datos estadísticos.
 
 - 🏗️ **Multi-Exchange Adapter**: Soporte nativo para **Binance P2P** y **Bybit P2P** integrado mediante una arquitectura de fábrica (`ExchangeFactory`).
 - 🧠 **RAM Window Optimization**: Gestión eficiente de memoria usando `@dataclass(slots=True)` y retención ajustada a 3 horas.
+- 🎯 **Strategic Dashboard v5.0**: Calculadora de beneficios integrada con simulación de posición (POS) en tiempo real basada en profit neto deseado.
 - 🔗 **Compound Pairs Architecture**: Sistema de nombres `EXCHANGE_ASSET-FIAT` (ej. `BYBIT_USDT-COP`) que permite el análisis simultáneo y comparativo de múltiples mercados sin colisión de datos.
 - 🧵 **Database Connection Pools**: Pool asíncrono seguro que elimina bloqueos (`database is locked`) y consolida escritura a largo plazo cada 10 minutos.
-- 📦 **Agnostic & Modular Ingestion**: Un único *scraper* multi-exchange unificado y bot de Telegram altamente modularizado.
+- 📦 **Agnostic & Modular Ingestion**: Un único *scraper* multi-exchange unificado que ahora captura hasta **100 ads** por par para análisis profundo.
 
 ## 🎓 Fundamentos Metodológicos (Manual del Estudiante)
 

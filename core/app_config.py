@@ -154,6 +154,7 @@ except Exception:
 
 # Variables globales
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyAL2YUdAWpXpog1cMvB-sZzs3Wr0_4QB98") # Fallback to user key
 CHAT_ID = os.getenv("CHAT_ID")
 OWNER_ID = os.getenv("OWNER_ID")
 PRIVATE_ID = os.getenv("PRIVATE_ID")  # opcional, por seguridad
