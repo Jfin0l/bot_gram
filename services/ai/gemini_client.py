@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
 # La llave se carga dinámicamente para asegurar que el .env esté cargado
 def get_api_key():
-    return os.getenv("GEMINI_API_KEY", "AIzaSyAL2YUdAWpXpog1cMvB-sZzs3Wr0_4QB98")
+    return os.getenv("GEMINI_API_KEY")
 
 SYSTEM_INSTRUCTION = """
 Eres FastMoney Analyst, un agente de inteligencia financiera especializado en arbitraje P2P.
