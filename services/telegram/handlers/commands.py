@@ -1256,7 +1256,10 @@ async def cmd_ia(update, context):
                 logger.info(f"AI: Overriding cost with {cost} from prompt for {user_id}")
             except Exception: pass
 
-        # Ejecución con timeout estricto (8 segundos)
+        # Ejecución con timeout extendido para modelos con razonamiento avanzado (ej. Gemini 3 / 2.5 Flash)
+        import time
+        start_time = time.time()
+        
         try:
             response = await asyncio.wait_for(
                 analyst.ask(
@@ -1265,8 +1268,11 @@ async def cmd_ia(update, context):
                     user_cost=cost,
                     allowance=user_ctx.allowance_usd
                 ),
-                timeout=8.0
+                timeout=25.0
             )
+            
+            elapsed_time = time.time() - start_time
+            logger.info(f"AI Consultant Response Time: {elapsed_time:.2f} segundos para usuario {user_id}")
 
             # Consumo de cupo simulado si la IA sugiere una operación (placeholder lógico simple)
             # Si el texto menciona transar, descontamos arbitrariamente por ahora si es recomendación explícita
@@ -1274,11 +1280,15 @@ async def cmd_ia(update, context):
                 # Simulación: supongamos $500 por cada recomendación aceptada/sugerida
                 user_ctx.consume_allowance(500.0)
 
-            await status_msg.edit_text(response, parse_mode="Markdown")
+            # Opcional: Agregar el dato del tiempo de respuesta al final como métrica (invisible o visible)
+            footer_latency = f"\n\n⏱️ <i>Latencia IA: {elapsed_time:.1f}s</i>"
+            await status_msg.edit_text(response + footer_latency, parse_mode="HTML") # Changed to HTML to support tags
             
         except asyncio.TimeoutError:
+            elapsed_time = time.time() - start_time
+            logger.warning(f"AI Timeout Excedido: Tomó más de {elapsed_time:.2f} segundos y fue abortado.")
             await status_msg.edit_text(
-                "⚠️ <b>Timeout excedido.</b>\n\nNo pude analizar la situación ahora mismo. Inténtalo en unos minutos o consulta los datos directos con <code>/spread</code>.", 
+                "⚠️ <b>Timeout excedido.</b>\n\nEl analista está tomando mucho tiempo en pensar la respuesta. Inténtalo en unos minutos o consulta los datos directos con <code>/spread</code>.", 
                 parse_mode="HTML"
             )
         except Exception as e:

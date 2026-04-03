@@ -76,7 +76,7 @@ class GeminiAnalyst:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     API_URL, # No key in URL
                     json=payload,
