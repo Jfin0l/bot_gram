@@ -1280,9 +1280,9 @@ async def cmd_ia(update, context):
                 # Simulación: supongamos $500 por cada recomendación aceptada/sugerida
                 user_ctx.consume_allowance(500.0)
 
-            # Opcional: Agregar el dato del tiempo de respuesta al final como métrica (invisible o visible)
-            footer_latency = f"\n\n⏱️ <i>Latencia IA: {elapsed_time:.1f}s</i>"
-            await status_msg.edit_text(response + footer_latency, parse_mode="HTML") # Changed to HTML to support tags
+            # Opcional: Agregar el dato del tiempo de respuesta al final como métrica
+            footer_latency = f"\n\n⏱️ _Latencia IA: {elapsed_time:.1f}s_"
+            await status_msg.edit_text(response + footer_latency, parse_mode="Markdown")
             
         except asyncio.TimeoutError:
             elapsed_time = time.time() - start_time
