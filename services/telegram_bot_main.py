@@ -142,6 +142,7 @@ def main():
     app.add_handler(CommandHandler("volume", cmd_volume))
     app.add_handler(CommandHandler("depth", cmd_depth))
     app.add_handler(CommandHandler("market", cmd_market))
+    app.add_handler(CommandHandler("ia", cmd_ia))
     app.add_handler(CommandHandler("auto", cmd_auto))
     app.add_handler(CommandHandler("my_autos", cmd_my_autos))
     app.add_handler(CommandHandler("stop_auto", cmd_stop_auto))
