@@ -55,7 +55,7 @@ def spread_from_pair(buy_ad, sell_ad) -> Optional[float]:
 
 
 def _format_spread_result(title: str, spreads: List[float], vols: List[float],
-                          start_pos: int = None, end_pos: int = None) -> str:
+                          start_pos: int = None, end_pos: int = None, user_id: str = None) -> str:
     """Formatea resultados de spread de manera legible."""
     if not spreads:
         return "⚠️ No hay datos suficientes para calcular spreads."
@@ -258,7 +258,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
 
         t_proxy = TitleProxy(f"Método: {token.upper()}")
         t_proxy._user_cost_pct = user_cost_pct
-        return _format_spread_result(t_proxy, spreads, vols)
+        return _format_spread_result(t_proxy, spreads, vols, user_id=user_id)
 
     if not token:
         n = min(5, max_positions)
@@ -273,7 +273,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
         # Usar proxy para inyectar costo al formateador sin romper firmas
         t_proxy = TitleProxy("Primeras 5 posiciones")
         t_proxy._user_cost_pct = user_cost_pct
-        return _format_spread_result(t_proxy, spreads, vols, 1, n)
+        return _format_spread_result(t_proxy, spreads, vols, 1, n, user_id=user_id)
 
     # ===========================================
     # CASO 2: Número específico (ej. /spread 10)
@@ -343,7 +343,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
 
         t_proxy = TitleProxy(f"Rango {start}-{end}")
         t_proxy._user_cost_pct = user_cost_pct
-        return _format_spread_result(t_proxy, spreads, vols, start, end)
+        return _format_spread_result(t_proxy, spreads, vols, start, end, user_id=user_id)
 
     # ===========================================
     # CASO 4: Búsqueda por porcentaje (ej. /spread 1.25%)

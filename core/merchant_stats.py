@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime
 from core.db import DB_PATH
 
-def store_hourly_merchant_stats(pair: str):
+def store_hourly_merchant_stats():
     """Guarda estadísticas de la última hora para todos los merchants."""
     from core.ram_window import get_global
     
@@ -19,24 +19,27 @@ def store_hourly_merchant_stats(pair: str):
     stats = {}
     
     with rw.lock:
-        for merchant, ads_list in rw.merchant_index.items():
-            for ts, ad in ads_list:
-                if ts.timestamp() < cutoff:
+        for pair, snaps in rw.pair_index.items():
+            for snap in snaps:
+                # Filtrar solo los anuncios de la última hora
+                if snap.timestamp.timestamp() < cutoff:
                     continue
-                
-                key = (merchant, ad.side)
-                if key not in stats:
-                    stats[key] = {'vol': 0.0, 'sum_price': 0.0, 'count': 0}
-                
-                usdt_vol = ad.quantity / ad.price if ad.price > 0 else 0
-                stats[key]['vol'] += usdt_vol
-                stats[key]['sum_price'] += ad.price
-                stats[key]['count'] += 1
+                    
+                for ad in snap.ads:
+                    # Key por merchant, pair y side
+                    key = (ad.merchant, pair, ad.side)
+                    if key not in stats:
+                        stats[key] = {'vol': 0.0, 'sum_price': 0.0, 'count': 0}
+                    
+                    usdt_vol = ad.quantity / ad.price if ad.price > 0 else 0
+                    stats[key]['vol'] += usdt_vol
+                    stats[key]['sum_price'] += ad.price
+                    stats[key]['count'] += 1
     
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     
-    for (merchant, side), data in stats.items():
+    for (merchant, pair, side), data in stats.items():
         avg_price = data['sum_price'] / data['count'] if data['count'] > 0 else 0
         c.execute("""
             INSERT OR REPLACE INTO merchant_stats

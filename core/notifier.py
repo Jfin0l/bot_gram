@@ -195,7 +195,7 @@ def send_message(chat_id: str, text: str, parse_mode: str = "HTML", dry_run: boo
 
 
 def send_tasa_to_channel(config: dict, chat_id: str = None, dry_run: bool = False):
-    data = pipeline.build_data_from_db(config)
+    data = pipeline.build_data_from_ram(config)
     if not data:
         log.warning("No hay datos para enviar tasa")
         return False

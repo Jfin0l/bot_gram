@@ -7,7 +7,7 @@ def create_and_store_snapshots(config):
 
     Crea una entrada por par (USDT-COP y USDT-VES) con el formato esperado.
     """
-    data = pipeline.build_data_from_db(config)
+    data = pipeline.build_data_from_ram(config)
     if not data:
         log.warning("No hay datos para crear snapshot")
         return

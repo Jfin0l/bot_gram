@@ -103,7 +103,7 @@ def handle_volatility(args: List[str], pair: str = 'USDT-COP', user_id: str = No
     fiat = pair.split('-')[1] if '-' in pair else 'COP'
 
     # Obtener datos actuales
-    data = pipeline.build_data_from_db({
+    data = pipeline.build_data_from_ram({
         'monedas': {fiat: {}},
         'ponderacion_volumen': True
     })

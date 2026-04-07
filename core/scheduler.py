@@ -35,8 +35,7 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
         log.info("Scheduler: Actualizando merchant_stats...")
         try:
             from core.merchant_stats import store_hourly_merchant_stats
-            for pair in config.get('pares', []):
-                store_hourly_merchant_stats(pair)
+            store_hourly_merchant_stats()
         except Exception as e:
             log.exception(f"Error en job_merchant_stats: {e}")
 

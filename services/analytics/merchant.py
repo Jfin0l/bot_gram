@@ -536,7 +536,7 @@ def handle_merchant(args: List[str], pair: str = 'USDT-COP', user_id: str = None
             FROM merchant_stats
             WHERE pair = ? AND date = ?
             GROUP BY merchant
-            HAVING muestras >= 4
+            HAVING muestras >= 2
             ORDER BY ABS(COALESCE(buy_avg,0) - COALESCE(sell_avg,0)) ASC
             LIMIT 10
         """, (pair, datetime.now(timezone.utc).strftime("%Y-%m-%d")))
