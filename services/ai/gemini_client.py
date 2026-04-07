@@ -65,8 +65,14 @@ class GeminiAnalyst:
                 "temperature": 0.4,
                 "topK": 32,
                 "topP": 1,
-                "maxOutputTokens": 1024,
-            }
+                "maxOutputTokens": 2048,
+            },
+            "safetySettings": [
+                {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+                {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
+                {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
+                {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"}
+            ]
         }
 
         models_to_try = [
@@ -98,7 +104,8 @@ class GeminiAnalyst:
                     
                     if response.status_code == 200:
                         data = response.json()
-                        return data['candidates'][0]['content']['parts'][0]['text']
+                        parts = data['candidates'][0]['content']['parts']
+                        return "".join(p.get('text', '') for p in parts)
                     else:
                         last_code = response.status_code
                         last_error = response.text

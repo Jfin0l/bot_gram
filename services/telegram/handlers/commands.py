@@ -1104,7 +1104,7 @@ async def _wrap_analytics(update, context, func):
     args = context.args or []
     
     cmd_name = update.message.text.split()[0].lower().replace("/", "") if (update.message and update.message.text) else ""
-    if not args and cmd_name in ["spread", "volume", "market", "merchant"]:
+    if not args and cmd_name in ["spread", "volume", "merchant"]:
         from telegram import CallbackQuery
         class FakeQuery:
             def __init__(self, data): self.data = data

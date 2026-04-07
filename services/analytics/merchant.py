@@ -149,7 +149,7 @@ def _search_merchants(query: str, pair: str, limit: int = 10) -> List[str]:
 
     with rw.lock:
         snaps = rw.pair_index.get(pair, [])
-        for snap in snaps[-50:]:  # Limitar a registros recientes para rendimiento
+        for snap in list(snaps)[-50:]:  # Limitar a registros recientes para rendimiento
             for ad in snap.ads:
                 if query in ad.merchant.lower():
                     matches.add(ad.merchant)
