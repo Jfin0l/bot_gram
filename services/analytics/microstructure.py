@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 from statistics import mean, pstdev
 from core.ram_window import get_global
 from core import db, processor
+from core.processor import ai_meta
 
 logger = logging.getLogger(__name__)
 

@@ -1065,14 +1065,14 @@ async def cmd_exc(update, context):
     
     if days_input.lower() == "admin":
         set_user_exception(target_id, days=0, exc_type="ADMIN")
-        await context.bot.send_message(chat_id=update.effective_chat.id, text=f"👑 VIP Permanente (Admin) asignado a: <b>{target_id}</b>", parse_mode=ParseMode.HTML)
+        await update.message.reply_html(f"👑 VIP Permanente (Admin) asignado a: <b>{target_id}</b>")
     else:
         try:
             days = int(days_input)
             set_user_exception(target_id, days=days, exc_type="PROMO")
-            await context.bot.send_message(chat_id=update.effective_chat.id, text=f"⭐ Acceso VIP por <b>{days} días</b> asignado a: <b>{target_id}</b>", parse_mode=ParseMode.HTML)
+            await update.message.reply_html(f"⭐ Acceso VIP por <b>{days} días</b> asignado a: <b>{target_id}</b>")
         except ValueError:
-            await context.bot.send_message(chat_id=update.effective_chat.id, text="❌ Error: El segundo parámetro debe ser un número de días o 'admin'.")
+            await update.message.reply_text("❌ Error: El segundo parámetro debe ser un número de días o 'admin'.")
 
 
 async def cmd_purge_autos(update: Update, context: ContextTypes.DEFAULT_TYPE):
