@@ -7,12 +7,11 @@ logger = logging.getLogger(__name__)
 
 class AIContextBuilder:
     @staticmethod
-    def build_payload(query: str, user_id: str, cost: float) -> dict:
+    def build_payload(query: str, user_id: str, cost: float, intent: str = "general_query") -> dict:
         """
-        Arma el payload final combinando:
-        1. Reglas estáticas (fundamentals.md).
-        2. Estado en RAM (LRU events).
-        3. Preferencias o métricas puntuales.
+        Construye el Payload unificado que se le enviará al LLM ciego.
+        Fase 2: Incluye historial de interacciones previas.
+        Fase 3: Incluye RAG temporal si se detecta intent histórico.
         """
         sys_instruction = "Eres un asistente financiero P2P."
         try:
@@ -36,9 +35,15 @@ class AIContextBuilder:
             
         # Añadir la memoria de chat (Fase 2)
         chat_memory_text = ctx_manager.get_chat_history()
+        
+        # Extracción RAG (Fase 3)
+        rag_text = ""
+        if intent == "historical_rag":
+            from services.ai.rag import HistoricalRAG
+            rag_text = HistoricalRAG.fetch_historical_context(hours=48)
             
         # Bloque unificado tipo "System" para Gemini
-        system_block = f"{sys_instruction}\n\n{ctx_text}{chat_memory_text}PREFERENCIAS Usuario:\n- Costo Operativo: {cost}%\n"
+        system_block = f"{sys_instruction}\n\n{ctx_text}{rag_text}{chat_memory_text}PREFERENCIAS Usuario:\n- Costo Operativo: {cost}%\n"
         
         return {
             "system": system_block,

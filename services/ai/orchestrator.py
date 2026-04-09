@@ -23,8 +23,8 @@ class AIEngine:
             logger.info(f"AI Router Bypass: Intent {intent} requires no LLM.")
             return (clean_query, intent, False)
             
-        # 3. Context Builder (Inyección de Fundamentos y Session Memory)
-        payload_dict = AIContextBuilder.build_payload(clean_query, str(user_id), cost)
+        # 3. Builder: Generar payload dinámico
+        payload_dict = AIContextBuilder.build_payload(query_text, str(user_id), cost, intent)
         
         # 4. Capa LLM
         analyst = get_analyst()

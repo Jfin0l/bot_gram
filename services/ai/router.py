@@ -28,6 +28,11 @@ def analyze_intent(text: str) -> Tuple[str, bool]:
     complex_triggers = ["es buen momento", "recomienda", "análisis", "estrategia", "si mi costo", "analiza"]
     if any(trigger in query for trigger in complex_triggers):
         return "complex_analysis", True
+        
+    # Fase 3: RAG Histórico (Si hablan de periodos temporales pasados o recientes)
+    historical_triggers = ["ayer", "seman", "pasad", "anoche", "histori", "hora", "dia", "tendencia"]
+    if any(trigger in query for trigger in historical_triggers):
+        return "historical_rag", True
     
     # Comprobación de palabras clave directas
     # Si la pregunta es solo una palabra clave o contiene una, pero no tiene verbos de análisis
