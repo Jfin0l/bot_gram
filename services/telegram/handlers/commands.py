@@ -1269,11 +1269,11 @@ async def cmd_ia(update, context):
             user_ctx.consume_allowance(500.0)
 
         elapsed_time = time.time() - start_time
-        footer_latency = f"\n\n⏱️ _Latencia IA: {elapsed_time:.1f}s_"
+        footer_latency = f"\n\n⏱️ <i>Latencia IA: {elapsed_time:.1f}s</i>"
         response_text += footer_latency
 
         # 4. Mostrar respuesta generada
-        await status_msg.edit_text(response_text, parse_mode="Markdown")
+        await status_msg.edit_text(response_text, parse_mode="HTML")
 
     except ValueError:
         pass # Optional Timeout handling can be added inside process_query

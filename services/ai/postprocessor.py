@@ -11,8 +11,10 @@ class AIPostprocessor:
         text = response_text.strip()
         
         # Eliminar asteriscos dobles sueltos o transformarlos si usamos HTML (Telegram prefiere <b>)
-        # Opcional: Gemini lanza markdown (**negritas**). Lo mapeamos a HTML para Telegram:
         text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
+        
+        # Gemini a veces usa un asterisco para cursiva (*texto*)
+        text = re.sub(r'\*([^\*]+)\*', r'<i>\1</i>', text)
         
         # Bloques de código (evitar problemas si hay comillas crudas)
         
