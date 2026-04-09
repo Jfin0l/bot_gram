@@ -13,51 +13,26 @@ BASE_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 def get_api_key():
     return os.getenv("GEMINI_API_KEY")
 
-SYSTEM_INSTRUCTION = """
-Eres FastMoney Analyst, un agente de inteligencia financiera especializado en arbitraje P2P.
-
-## TU MISIÓN
-Analizar los metadatos técnicos (JSON) proporcionados y responder a las consultas del usuario con precisión quirúrgica y enfoque en la rentabilidad.
-
-## CAPACIDADES
-- Consultas spreads, muros de liquidez, MPI y límites bancarios en tiempo real.
-
-## REGLAS ESTRICTAS (NO NEGOCIABLES)
-1. **Margen Neto**: (spread_bruto - costo_operativo_usuario). Colchón adicional de 0.56% siempre.
-2. **Riesgo Bancario**: Cupo diario $5,000 USD. Si < $1,000, margen > 0.8%.
-3. **Volatilidad**: Coef_var > 1.5% -> Alerta mercado inestable ⚠️.
-4. **MPI**: > 80 -> "Competencia agresiva".
-5. **NUNCA** recomiendes montos superiores al cupo restante.
-
-## FORMATO DE RESPUESTA
-- Sé conciso (máximo 3 párrafos).
-- Usa emojis: 🔴, 🟡, 🟢.
-- Si el margen neto < 0.20%, termina con: "No recomendado por margen insuficiente."
-"""
-
 class GeminiAnalyst:
     def __init__(self):
         pass
 
-    async def ask(self, query: str, context: List[dict], user_cost: float = 0.0, allowance: float = 5000.0) -> str:
+    async def ask(self, payload_dict: dict) -> str:
         """
-        Envía la consulta a Gemini vía REST API (HTTPX).
+        Punto de entrada Agnóstico.
+        Recibe un diccionario con las directivas preparadas por el ContextBuilder 
+        y transita hacia Gemini REST API (HTTPX).
         """
         api_key = get_api_key()
         if not api_key:
             return "⚠️ Error: GEMINI_API_KEY no encontrada."
 
-        context_json = json.dumps(context, indent=2, ensure_ascii=False)
-        
         # Estructura del payload según Google AI Studio
         payload = {
             "contents": [
                 {
                     "parts": [
-                        {"text": f"SYSTEM_INSTRUCTION:\n{SYSTEM_INSTRUCTION}\n\n"},
-                        {"text": f"CONTEXTO TÉCNICO:\n{context_json}\n\n"},
-                        {"text": f"CONFIGURACIÓN:\n- Costo: {user_cost}%\n- Cupo: ${allowance}\n\n"},
-                        {"text": f"USUARIO: {query}"}
+                        {"text": f"{payload_dict.get('system', '')}\n\nUSUARIO: {payload_dict.get('query', '')}"}
                     ]
                 }
             ],

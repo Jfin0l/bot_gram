@@ -1232,90 +1232,50 @@ async def cmd_ia(update, context):
         )
         return
 
-    # 1. Routing Híbrido (RAM vs IA)
-    from services.ai.router import analyze_intent
-    intent, is_complex = analyze_intent(query_text)
-    
-    # 2. Si es una consulta directa a RAM (ej: /ia spread), redirigir
-    if not is_complex:
-        if "spread" in query_text.lower():
-            await cmd_spread(update, context)
-            return
-        elif "market" in query_text.lower() or "micro" in query_text.lower():
-            await cmd_market(update, context)
-            return
-        elif "volume" in query_text.lower():
-            await cmd_volume(update, context)
-            return
-
-    # 3. Consultoría con IA
-    status_msg = await update.message.reply_text("⏳ <b>Analizando mercado...</b>", parse_mode="HTML")
-    
     try:
-        import asyncio
-        from services.ai.gemini_client import get_analyst
-        from services.ai.context import get_user_context
+        # 1. Orquestación Híbrida 
+        from services.ai.orchestrator import AIEngine
         from core.user_db import get_user_operational_cost
-        
-        analyst = get_analyst()
-        user_ctx = get_user_context(user_id)
-        
-        # Obtener datos de configuración del usuario
+
         cost = get_user_operational_cost(user_id)
         
-        # Detección de costo manual en el prompt de forma simple (Regla de Usuario)
-        # ej: "si mi costo es del 0.8% ..."
-        import re
-        cost_match = re.search(r"costo (?:es |del )?([0-9.]+)", query_text.lower())
-        if cost_match:
-            try:
-                cost = float(cost_match.group(1))
-                logger.info(f"AI: Overriding cost with {cost} from prompt for {user_id}")
-            except Exception: pass
+        # 2. Bypass nativo de enrutamiento rápido (ej: "/ia spread")
+        from services.ai.router import analyze_intent
+        intent, is_complex = analyze_intent(query_text)
+        if not is_complex:
+            if "spread" in query_text.lower():
+                await cmd_spread(update, context)
+                return
+            elif "market" in query_text.lower() or "micro" in query_text.lower():
+                await cmd_market(update, context)
+                return
+            elif "volume" in query_text.lower():
+                await cmd_volume(update, context)
+                return
 
-        # Ejecución con timeout extendido para modelos con razonamiento avanzado (ej. Gemini 3 / 2.5 Flash)
-        import time
-        start_time = time.time()
-        
-        try:
-            response = await asyncio.wait_for(
-                analyst.ask(
-                    query=query_text, 
-                    context=user_ctx.get_context_summary(),
-                    user_cost=cost,
-                    allowance=user_ctx.allowance_usd
-                ),
-                timeout=25.0
-            )
-            
-            elapsed_time = time.time() - start_time
-            logger.info(f"AI Consultant Response Time: {elapsed_time:.2f} segundos para usuario {user_id}")
+        status_msg = await update.message.reply_text("⏳ <b>Analizando mercado...</b>", parse_mode="HTML")
 
-            # Consumo de cupo simulado si la IA sugiere una operación (placeholder lógico simple)
-            # Si el texto menciona transar, descontamos arbitrariamente por ahora si es recomendación explícita
-            if any(x in response.lower() for x in ["recomiendo", "🟢", "compra", "venta"]):
-                # Simulación: supongamos $500 por cada recomendación aceptada/sugerida
-                user_ctx.consume_allowance(500.0)
+        # 3. process_query maneja el override del costo, instanciamiento LLM y postprocessing.
+        response_text, processed_intent, is_complex = await AIEngine.process_query(query_text, user_id, cost)
 
-            # Opcional: Agregar el dato del tiempo de respuesta al final como métrica
-            footer_latency = f"\n\n⏱️ _Latencia IA: {elapsed_time:.1f}s_"
-            await status_msg.edit_text(response + footer_latency, parse_mode="Markdown")
-            
-        except asyncio.TimeoutError:
-            elapsed_time = time.time() - start_time
-            logger.warning(f"AI Timeout Excedido: Tomó más de {elapsed_time:.2f} segundos y fue abortado.")
-            await status_msg.edit_text(
-                "⚠️ <b>Timeout excedido.</b>\n\nEl analista está tomando mucho tiempo en pensar la respuesta. Inténtalo en unos minutos o consulta los datos directos con <code>/spread</code>.", 
-                parse_mode="HTML"
-            )
-        except Exception as e:
-            import traceback
-            error_details = traceback.format_exc()
-            logger.error(f"Error en IA Engine: {error_details}")
-            # Enviar el error exacto al usuario para depuración en vivo
-            await status_msg.edit_text(f"❌ Error interno (IA Engine):\n\n`{str(e)}`\n\nPor favor, pega esto en el chat.", parse_mode="Markdown")
+        # Simulación de cupo:
+        from services.ai.context import get_user_context
+        user_ctx = get_user_context(user_id)
+        if "recomiendo" in response_text.lower() or "compra" in response_text.lower():
+            user_ctx.consume_allowance(500.0)
 
+        # 4. Mostrar respuesta generada
+        await status_msg.edit_text(response_text, parse_mode="HTML")
+
+    except ValueError:
+        pass # Optional Timeout handling can be added inside process_query
     except Exception as e:
         import traceback
-        logger.error(f"Error general en cmd_ia: {traceback.format_exc()}")
-        await update.message.reply_text(f"❌ Hubo un error crítico:\n`{str(e)}`", parse_mode="Markdown")
+        import logging
+        logger = logging.getLogger(__name__)
+        error_details = traceback.format_exc()
+        logger.error(f"Error general en cmd_ia: {error_details}")
+        try:
+            await update.message.reply_text(f"❌ Hubo un error crítico:\n`{str(e)}`", parse_mode="Markdown")
+        except:
+            pass
