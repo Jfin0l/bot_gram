@@ -22,6 +22,9 @@ def generate_cso_report(mode: str = "resumen", target_id: str = None) -> str:
                 return _generate_user_detail_report(cur, target_id, week_ago)
             else:
                 return _generate_top_users_report(cur, week_ago)
+        elif mode == "growth":
+            from services.analytics.growth_engine import get_growth_report_md
+            return get_growth_report_md()
         else:
             return _generate_resumen_report(cur, week_ago)
     except Exception as e:

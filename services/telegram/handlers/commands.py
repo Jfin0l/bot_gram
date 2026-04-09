@@ -628,6 +628,9 @@ async def cmd_cso(update, context):
             [
                 InlineKeyboardButton("📈 Mercado", callback_data="cso_mercado"),
                 InlineKeyboardButton("🏆 Top Users", callback_data="cso_user")
+            ],
+            [
+                InlineKeyboardButton("🚀 Growth & Profit", callback_data="cso_growth")
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -698,6 +701,9 @@ async def cb_cso_switch(update, context):
             [
                 InlineKeyboardButton("📈 Mercado", callback_data="cso_mercado"),
                 InlineKeyboardButton("🏆 Top Users", callback_data="cso_user")
+            ],
+            [
+                InlineKeyboardButton("🚀 Growth & Profit", callback_data="cso_growth")
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -1202,6 +1208,17 @@ async def cmd_ia(update, context):
     chat_id = update.effective_chat.id
     user_id = str(chat_id)
     query_text = " ".join(context.args) if context.args else ""
+
+    # Restricción temporal: Max 2 consultas de IA por usuario
+    from core.user_db import check_command_limit
+    if not check_command_limit(user_id, "/ia", 2):
+        await update.message.reply_text(
+            "⚠️ <b>Límite de IA alcanzado</b>\n\n"
+            "Temporalmente, el acceso a la consultoría con IA está limitado a <b>2 consultas diarias</b> por usuario para estabilizar el consumo de recursos.\n\n"
+            "<i>Sugerencia:</i> Usa comandos como <code>/spread</code> o <code>/volume</code> para obtener datos precisos sin consumir tu cupo de IA.",
+            parse_mode="HTML"
+        )
+        return
     
     if not query_text:
         await update.message.reply_text(

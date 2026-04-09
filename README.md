@@ -37,33 +37,49 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 
 ### 🛠️ Configuración y Mercado
 - `/config` — Menú interactivo de Selección de Mercado (Binance/Bybit) y Moneda Base (COP, VES, ARS, CLP).
+- `/moneda` — Acceso directo a la configuración de moneda fiat.
 - `/tasa` — Tasas oficiales basadas en **Mediana Profunda**. Soporta override: `/tasa bybit`.
-- `/ves` / `/cop` — Resumen rápido del par fiat configurado.
+- `/ves` / `/cop` / `/ars` / `/clp` — Resumen rápido del par fiat configurado.
+- `/disclaimer` — Marco legal y de responsabilidad de la herramienta.
 
-### 📉 Análisis de Spread
+### 📉 Análisis de Spread y Arbitraje
 - `/spread` — Menú interactivo de spreads (Top 5, Heatmap, Semanal).
 - `/spread bybit 10` — Consulta ad-hoc para un exchange específico.
 - `/spread <banco>` — Spread filtrado por método de pago (ej: `/spread bancolombia`).
 - `/spread >X.X` — Análisis de viabilidad técnica para rentabilidad.
+- `/arbitraje` — Análisis cruzado de oportunidades de compra/venta entre puntas.
 
 ### 📊 Liquidez y Flujo (Volume)
 - `/volume` — Menú interactivo de volumen (Market Share, Real Flow).
 - `/depth` — Menú interactivo de profundidad (Slippage, Muros).
+- `/buckets` — Análisis de distribución de liquidez por tramos de volumen.
 
-### 👤 ANÁLISIS DE PARTICIPANTES (`/merchant`)
+### 👤 Inteligencia de Participantes (`/merchant`)
 - `/merchant` — Menú interactivo (Automation Intel, Market Makers).
 - `/merchant auto` — Lista de bots detectados filtrados por el exchange actual.
 - `/merchant @usuario` — Perfil forense con **Behavioral Fingerprint**.
 
-### ⏰ Automatización & Alertas (Premium v2.2)
+### 🧠 Inteligencia Artificial (Premium)
+- `/ia [pregunta]` — **Analista P2P GPT.** Consultoría estratégica basada en datos reales de mercado (Limitado a 2 req/día temporalmente).
+
+### ⏰ Automatización & Alertas
 - `/auto [comando] [opciones] [minutos]` — Programa alertas automáticas periódicas.
 - `/my_autos` — Lista todas tus tareas programadas.
 - `/stop_auto [ID]` — Detiene permanentemente una automatización.
+- `/auto_on` / `/auto_off` — Activa o desactiva globalmente tus alertas.
 
-### 👑 GESTIÓN Y ESTRATEGIA (ADMIN/CSO)
-- `/cso` — **Consola CSO.** Dashboard interactivo exclusiva para el administrador.
+### 👑 Gestión y Estrategia (ADMIN/CSO)
+- `/cso` — **Consola CSO.** Dashboard interactivo exclusivo para el administrador.
 - `/user` — **Ranking de Actividad.** Top 10 de usuarios (Admin).
 - `/announce [mensaje]` — **Difusión Global.** Envío masivo a toda la base de usuarios.
+- `/ban` / `/unban [user_id]` — Gestión de acceso a la terminal.
+- `/tier [user_id] [FREE|PRO|WHALE|ADMIN]` — Cambio de nivel de suscripción.
+- `/exc [user_id] [dias]` — Asignación de pases VIP temporales.
+- `/purge_autos` — Limpieza total de tareas programadas (Mantenimiento).
+
+### 💸 Soporte y Planes
+- `/donar` — Información sobre cómo apoyar el desarrollo del proyecto.
+- `/planes` — Consulta las ventajas de los niveles Pro y Whale.
 
 ## 🏗️ Arquitectura del Sistema
 

@@ -267,7 +267,7 @@ def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user:
     # Bypass para VIPs/Admins
     if is_user_vip(user_id):
         return True, "VIP"
-        
+    
     conn = get_db_connection()
     cur = conn.cursor()
     today_prefix = datetime.now(timezone.utc).isoformat()[:10]
@@ -336,6 +336,32 @@ def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user:
     finally:
         pass # conn.close()
 
+
+def check_command_limit(user_id: str, command: str, max_limit: int) -> bool:
+    """
+    Verifica si un usuario ha superado el límite de un comando específico hoy.
+    Retorna True si puede proceder (está bajo el límite), False si lo alcanzó.
+    """
+    if is_user_vip(user_id):
+        return True
+    
+    conn = get_db_connection()
+    cur = conn.cursor()
+    today_prefix = datetime.now(timezone.utc).isoformat()[:10]
+    
+    try:
+        # Contamos solo SUCCESS o ejecuciones válidas
+        cur.execute(
+            "SELECT COUNT(*) FROM bot_usage_logs WHERE user_id = ? AND command = ? AND timestamp LIKE ? AND result = 'SUCCESS'",
+            (str(user_id), command, f"{today_prefix}%")
+        )
+        count = cur.fetchone()[0]
+        return count < max_limit
+    except Exception as e:
+        logger.error(f"Error en check_command_limit: {e}")
+        return True # Fallback seguro
+    finally:
+        pass
 
 def get_user_currency(user_id: str) -> str:
     """Retorna la moneda preferida del usuario, default 'COP'."""
