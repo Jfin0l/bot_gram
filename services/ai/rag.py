@@ -27,13 +27,16 @@ class HistoricalRAG:
             cur.execute(
                 "SELECT timestamp, pair, avg_cost, avg_revenue, spread_pct "
                 "FROM spread_analysis "
-                "WHERE timestamp >= ? ORDER BY timestamp ASC",
-                (limit_time,)
+                "ORDER BY timestamp DESC LIMIT ?",
+                (hours,)
             )
             rows = cur.fetchall()
             
             if not rows:
                 return ""
+            
+            # Como vienen en orden descendente, los invertimos para orden cronológico
+            rows.reverse()
                 
             # Formato de RAG ultraligero
             text = "📊 [BASE DE DATOS] CONTEXTO HISTÓRICO RAG (Últimas 48h):\n"

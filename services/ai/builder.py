@@ -25,22 +25,23 @@ class AIContextBuilder:
         ctx_manager = get_user_context(user_id)
         history_events = ctx_manager.get_context_summary()
         
-        ctx_text = ""
-        if history_events:
-            # Compactar y retener solo los últimos 2/3 eventos para ahorrar tokens
-            compact = json.dumps(history_events[-3:], separators=(',', ':'), ensure_ascii=False)
-            ctx_text = f"DATOS JSON EN RAM:\n{compact}\n\n"
-        else:
-            ctx_text = "⚠️ REGLA CRITICA: El historial de datos RAM está VACÍO. NO hay metadatos disponibles. Niégate A RESPONDER CUALQUIER ANÁLISIS NUMÉRICO, explica que requieres que se ejecuten los comandos nativos como /spread o /market primero para memorizar el contexto.\n\n"
-            
-        # Añadir la memoria de chat (Fase 2)
-        chat_memory_text = ctx_manager.get_chat_history()
-        
         # Extracción RAG (Fase 3)
         rag_text = ""
         if intent == "historical_rag":
             from services.ai.rag import HistoricalRAG
             rag_text = HistoricalRAG.fetch_historical_context(hours=48)
+            
+        ctx_text = ""
+        if history_events:
+            # Compactar y retener solo los últimos 2/3 eventos para ahorrar tokens
+            compact = json.dumps(history_events[-3:], separators=(',', ':'), ensure_ascii=False)
+            ctx_text = f"DATOS JSON EN RAM:\n{compact}\n\n"
+        elif not rag_text:
+            # Solo quejarse si tampoco hay data RAG histórica
+            ctx_text = "⚠️ REGLA CRITICA: El historial de datos RAM está VACÍO. NO hay metadatos disponibles. Niégate A RESPONDER CUALQUIER ANÁLISIS NUMÉRICO, explica que requieres que se ejecuten los comandos nativos como /spread o /market primero para memorizar el contexto.\n\n"
+            
+        # Añadir la memoria de chat (Fase 2)
+        chat_memory_text = ctx_manager.get_chat_history()
             
         # Bloque unificado tipo "System" para Gemini
         system_block = f"{sys_instruction}\n\n{ctx_text}{rag_text}{chat_memory_text}PREFERENCIAS Usuario:\n- Costo Operativo: {cost}%\n"
