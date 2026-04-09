@@ -31,6 +31,8 @@ class AIContextBuilder:
             # Compactar y retener solo los últimos 2/3 eventos para ahorrar tokens
             compact = json.dumps(history_events[-3:], separators=(',', ':'), ensure_ascii=False)
             ctx_text = f"DATOS JSON EN RAM:\n{compact}\n\n"
+        else:
+            ctx_text = "⚠️ REGLA CRITICA: El historial de datos RAM está VACÍO. NO hay metadatos disponibles. Niégate A RESPONDER CUALQUIER ANÁLISIS NUMÉRICO, explica que requieres que se ejecuten los comandos nativos como /spread o /market primero para memorizar el contexto.\n\n"
             
         # Bloque unificado tipo "System" para Gemini
         system_block = f"{sys_instruction}\n\n{ctx_text}PREFERENCIAS Usuario:\n- Costo Operativo: {cost}%\n"

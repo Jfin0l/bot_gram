@@ -1243,6 +1243,7 @@ async def cmd_ia(update, context):
         from services.ai.router import analyze_intent
         intent, is_complex = analyze_intent(query_text)
         if not is_complex:
+            context.args = [] # Anti-fuga de argumentos.
             if "spread" in query_text.lower():
                 await cmd_spread(update, context)
                 return
@@ -1255,6 +1256,9 @@ async def cmd_ia(update, context):
 
         status_msg = await update.message.reply_text("⏳ <b>Analizando mercado...</b>", parse_mode="HTML")
 
+        import time
+        start_time = time.time()
+
         # 3. process_query maneja el override del costo, instanciamiento LLM y postprocessing.
         response_text, processed_intent, is_complex = await AIEngine.process_query(query_text, user_id, cost)
 
@@ -1264,8 +1268,12 @@ async def cmd_ia(update, context):
         if "recomiendo" in response_text.lower() or "compra" in response_text.lower():
             user_ctx.consume_allowance(500.0)
 
+        elapsed_time = time.time() - start_time
+        footer_latency = f"\n\n⏱️ _Latencia IA: {elapsed_time:.1f}s_"
+        response_text += footer_latency
+
         # 4. Mostrar respuesta generada
-        await status_msg.edit_text(response_text, parse_mode="HTML")
+        await status_msg.edit_text(response_text, parse_mode="Markdown")
 
     except ValueError:
         pass # Optional Timeout handling can be added inside process_query
