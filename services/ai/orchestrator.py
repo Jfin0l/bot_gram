@@ -33,4 +33,8 @@ class AIEngine:
         # 5. Postprocessing (Clean markup)
         final_answer = AIPostprocessor.clean(raw_response)
         
+        # 6. Almacenar Historia (Fase 2)
+        from services.ai.context import get_user_context
+        get_user_context(str(user_id)).add_chat_turn(clean_query, raw_response)
+        
         return (final_answer, intent, True)

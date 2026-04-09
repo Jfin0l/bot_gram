@@ -34,8 +34,11 @@ class AIContextBuilder:
         else:
             ctx_text = "⚠️ REGLA CRITICA: El historial de datos RAM está VACÍO. NO hay metadatos disponibles. Niégate A RESPONDER CUALQUIER ANÁLISIS NUMÉRICO, explica que requieres que se ejecuten los comandos nativos como /spread o /market primero para memorizar el contexto.\n\n"
             
+        # Añadir la memoria de chat (Fase 2)
+        chat_memory_text = ctx_manager.get_chat_history()
+            
         # Bloque unificado tipo "System" para Gemini
-        system_block = f"{sys_instruction}\n\n{ctx_text}PREFERENCIAS Usuario:\n- Costo Operativo: {cost}%\n"
+        system_block = f"{sys_instruction}\n\n{ctx_text}{chat_memory_text}PREFERENCIAS Usuario:\n- Costo Operativo: {cost}%\n"
         
         return {
             "system": system_block,

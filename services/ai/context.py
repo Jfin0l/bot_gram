@@ -1,7 +1,7 @@
 import json
 import logging
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -18,6 +18,7 @@ class UserAIContext:
     def __init__(self, user_id: str):
         self.user_id = user_id
         self.events = deque(maxlen=MAX_CONTEXT_EVENTS)
+        self.chat_history = deque(maxlen=3) # Fase 2: Conservar los ultimos 3 intercambios
         self.allowance_usd = DAILY_ALLOWANCE_USD
         self.last_reset = datetime.now(timezone.utc).date()
 
@@ -54,6 +55,32 @@ class UserAIContext:
         """Retorna la lista de eventos para el prompt de la IA."""
         self._check_reset()
         return list(self.events)
+
+    def add_chat_turn(self, query: str, response: str):
+        """Fase 2: Añade un intercambio de chat al caché."""
+        self.chat_history.append({
+            "timestamp": datetime.now(timezone.utc).timestamp(),
+            "query": query,
+            "response": response
+        })
+
+    def get_chat_history(self) -> str:
+        """Fase 2: Recupera la historia de chat descartando los mayores de 45 minutos."""
+        # Se desechan iteraciones mayores a 45 minutos (45 * 60 segundos)
+        cutoff_time = datetime.now(timezone.utc).timestamp() - 2700
+        
+        valid_turns = [t for t in self.chat_history if t["timestamp"] >= cutoff_time]
+        self.chat_history = deque(valid_turns, maxlen=3)
+        
+        if not valid_turns:
+            return ""
+            
+        history_text = "CONVERSACIÓN RECIENTE (TU MEMORIA):\n"
+        for t in valid_turns:
+            # Acortamos un poco la respuesta previa de la IA para ahorrar tokens
+            resp_short = t['response'][:250] + "..." if len(t['response']) > 250 else t['response']
+            history_text += f"> USUARIO: {t['query']}\n> TÚ DIJISTE: {resp_short}\n"
+        return history_text + "\n"
 
 # Almacén global de contextos (Volátil - RAM)
 _user_contexts: Dict[str, UserAIContext] = {}
