@@ -27,9 +27,34 @@ def detect_merchant_intel(ram_window, pair: str, snap):
     ts = snap.timestamp.isoformat()
     
     try:
+        affected_merchants = {}
+        
         # Registrar Top N de cada lado
-        _process_side(cur, buys[:top_n], pair, 'buy', ts)
-        _process_side(cur, sells[:top_n], pair, 'sell', ts)
+        buy_merchants = _process_side(cur, buys[:top_n], pair, 'buy', ts)
+        sell_merchants = _process_side(cur, sells[:top_n], pair, 'sell', ts)
+        
+        affected_merchants.update(buy_merchants)
+        affected_merchants.update(sell_merchants)
+        
+        # Calcular score una sola vez por merchant_id
+        w_freq = cfg.get('weight_frequency', 0.4)
+        w_pers = cfg.get('weight_persistence', 0.3)
+        w_rel  = cfg.get('weight_relist', 0.3)
+        
+        for m_id, m_name in affected_merchants.items():
+            score_data = _quick_calculate_score(cur, m_id, w_freq, w_pers, w_rel)
+            cur.execute(
+                """
+                INSERT INTO merchant_registry (merchant_id, nickname, last_seen, automation_score, classification)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(merchant_id) DO UPDATE SET 
+                    nickname = excluded.nickname,
+                    last_seen = excluded.last_seen,
+                    automation_score = excluded.automation_score,
+                    classification = excluded.classification
+                """,
+                (m_id, m_name, ts, score_data['score'], score_data['classification'])
+            )
         
         # Pruning opcional (cada hora o similar, aquí lo hacemos simple cada N snapshots)
         # Para mantener ligereza, borramos registros de más de X días
@@ -44,13 +69,12 @@ def detect_merchant_intel(ram_window, pair: str, snap):
         conn.close()
 
 def _process_side(cur, ads, pair, side, ts):
-    # Obtener configuración de pesos
-    cfg = app_config.DETECTORS.get('merchant_intelligence', {})
-    w_freq = cfg.get('weight_frequency', 0.4)
-    w_pers = cfg.get('weight_persistence', 0.3)
-    w_rel  = cfg.get('weight_relist', 0.3)
-
+    unique_merchants = {}
+    
     for i, ad in enumerate(ads):
+        if str(ad.merchant_id) in ('0', 'N/A'):
+            continue
+            
         pos = i + 1
         # 1. Guardar en historial
         cur.execute(
@@ -61,24 +85,11 @@ def _process_side(cur, ads, pair, side, ts):
             (ad.merchant_id, ad.merchant, pair, side, ad.price, pos, ad.quantity, ts)
         )
         
-        # 2. Calcular Score rápido (basado en las últimas 24h)
-        # Para no sobrecargar en cada inserción, podríamos hacerlo con una muestra aleatoria o solo cada X tiempo
-        # Pero como son peticiones locales a SQLite e índices bien puestos, probamos directo
-        score_data = _quick_calculate_score(cur, ad.merchant_id, w_freq, w_pers, w_rel)
-        
-        # 3. Actualizar Registro (Merchant Registry)
-        cur.execute(
-            """
-            INSERT INTO merchant_registry (merchant_id, nickname, last_seen, automation_score, classification)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(merchant_id) DO UPDATE SET 
-                nickname = excluded.nickname,
-                last_seen = excluded.last_seen,
-                automation_score = excluded.automation_score,
-                classification = excluded.classification
-            """,
-            (ad.merchant_id, ad.merchant, ts, score_data['score'], score_data['classification'])
-        )
+        # 2. Registrar el merchant único
+        if ad.merchant_id not in unique_merchants:
+            unique_merchants[ad.merchant_id] = ad.merchant
+            
+    return unique_merchants
 
 def _quick_calculate_score(cur, m_id, w_f, w_p, w_v):
     # Versión optimizada para ejecución frecuente
