@@ -12,8 +12,8 @@ const MerchantLeaderboard = ({ merchants = [] }) => {
           merchants.map((m, i) => (
             <div key={`${m.nickname}-${i}`} className="flex items-center justify-between p-3 rounded-lg bg-white/3 border border-white/5 hover:bg-white/5 transition-colors">
               <div className="flex flex-col">
-                <span className={`text-xs font-black tracking-tight ${m.automation_score > 70 ? 'text-premium-accent' : 'text-white'}`}>
-                  {m.nickname.length > 20 ? m.nickname.substring(0, 18) + '...' : m.nickname}
+                <span title={m.nickname} className={`text-xs font-black tracking-tight truncate max-w-[200px] ${m.automation_score > 70 ? 'text-premium-accent' : 'text-white'}`}>
+                  {m.nickname}
                 </span>
                 <div className="flex items-center gap-2 mt-1">
                   <span className={`px-1.5 py-0.5 rounded-[4px] text-[8px] font-black uppercase ${m.classification === 'BOT' ? 'bg-premium-danger/20 text-premium-danger' : 'bg-premium-success/20 text-premium-success'}`}>
@@ -39,7 +39,7 @@ const MerchantLeaderboard = ({ merchants = [] }) => {
       </div>
       
       <div className="mt-8 text-[9px] text-gray-700 font-bold uppercase tracking-widest text-center border-t border-white/3 pt-4">
-        Motor de Rastreo de Automatización v3.2
+        Motor de Rastreo de Automatización v5.0
       </div>
     </div>
   );

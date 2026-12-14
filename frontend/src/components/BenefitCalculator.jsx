@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const BenefitCalculator = ({ 
@@ -19,6 +19,50 @@ const BenefitCalculator = ({
     multiplier,
     setMultiplier
 }) => {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleCopySuggestedPrices = async () => {
+    const block = strategyData?.market_block || [];
+    const targetRow = block.find((item) => item.is_target) || block[0];
+    if (!targetRow || !strategyData?.result) return;
+
+    const fmtPrice = (val) =>
+      Number(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const summary = [
+      `${exchange.toUpperCase()} USDT-${currency} | POS #${strategyData.result.recommended_pos}`,
+      `Compra (Merchant vende): ${fmtPrice(targetRow.buy.price)} ${currency}`,
+      `Venta (Merchant compra): ${fmtPrice(targetRow.sell.price)} ${currency}`,
+      `Spread Neto: ${strategyData.result.actual_net_spread.toFixed(2)}%`,
+    ].join(' | ');
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(summary);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = summary;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
+    } catch (err) {
+      console.error('No se pudieron copiar los precios sugeridos:', err);
+    }
+  };
   
   if (!strategyData) {
     return (
@@ -242,7 +286,10 @@ const BenefitCalculator = ({
                         <span className={`text-base font-black tracking-tighter ${item.is_target ? 'text-premium-accent' : 'text-white'}`}>
                           {item.buy.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
-                        <span className="text-[8px] font-black text-gray-600 uppercase tracking-tighter truncate max-w-[120px]">
+                        <span
+                          title={item.buy.merchant}
+                          className="text-[8px] font-black text-gray-600 uppercase tracking-tighter truncate max-w-[160px]"
+                        >
                             {item.buy.merchant}
                         </span>
                       </div>
@@ -262,7 +309,10 @@ const BenefitCalculator = ({
                         <span className={`text-sm font-mono ${item.is_target ? 'text-white' : 'text-gray-400'}`}>
                           {item.sell.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
-                        <span className={`text-[8px] font-black uppercase tracking-tight ${item.is_target ? 'text-premium-accent' : 'text-gray-700 italic'} truncate max-w-[120px]`}>
+                        <span
+                          title={item.sell.merchant}
+                          className={`text-[8px] font-black uppercase tracking-tight ${item.is_target ? 'text-premium-accent' : 'text-gray-700 italic'} truncate max-w-[160px]`}
+                        >
                           {item.sell.merchant}
                         </span>
                       </div>
@@ -315,7 +365,7 @@ const BenefitCalculator = ({
                 <div className="flex flex-col col-span-2 border-t border-white/5 pt-2">
                     <span className="text-[9px] text-gray-600 font-black uppercase tracking-widest">DIAGNÓSTICO ESTRATÉGICO</span>
                     <span className={`text-xl font-black ${result.actual_net_spread > 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
-                        {result.actual_net_spread > 0 ? '✅ RENTABILIDADA CONFIRMADA' : '❌ ZONA DE PÉRDIDA'} ({result.actual_net_spread.toFixed(2)}% NETO)
+                        {result.actual_net_spread > 0 ? '✅ RENTABILIDAD CONFIRMADA' : '❌ ZONA DE PÉRDIDA'} ({result.actual_net_spread.toFixed(2)}% NETO)
                     </span>
                 </div>
             </div>
@@ -323,16 +373,17 @@ const BenefitCalculator = ({
 
           <div className="flex flex-col justify-between items-end gap-6 md:gap-0">
             <div className="text-right">
-                <span className="text-[10px] font-black text-premium-accent uppercase tracking-widest block mb-1">Cach Proyectado por Ciclo</span>
+                <span className="text-[10px] font-black text-premium-accent uppercase tracking-widest block mb-1">Cash Proyectado por Ciclo</span>
                 <span className="text-4xl font-black text-white tracking-tighter">
                     {((amount * result.actual_net_spread) / 100 * multiplier).toLocaleString(undefined, { maximumFractionDigits: 0 })} <span className="text-sm text-gray-500 font-mono">{currency}</span>
                 </span>
             </div>
             <button 
-                className="w-full md:w-auto px-12 py-4 bg-premium-accent text-white text-[10px] font-black uppercase tracking-[0.3em] rounded shadow-2xl hover:scale-[1.02] active:scale-0.95 transition-all"
-                onClick={() => alert(`Publicando anuncio en ${exchange} a posición #${result.recommended_pos}`)}
+                type="button"
+                className={`w-full md:w-auto px-12 py-4 text-white text-[10px] font-black uppercase tracking-[0.3em] rounded shadow-2xl hover:scale-[1.02] active:scale-95 transition-all ${copied ? 'bg-premium-success' : 'bg-premium-accent'}`}
+                onClick={handleCopySuggestedPrices}
             >
-                Confirmar y Publicar Anuncio
+                {copied ? '✓ Precios Copiados' : 'Copiar Precios Sugeridos'}
             </button>
           </div>
       </div>

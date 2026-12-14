@@ -26,7 +26,7 @@ const DepthWalls = ({ walls = [] }) => {
                   <span className={`text-[10px] font-bold ${wall.side === 'buy' ? 'text-premium-success' : 'text-premium-danger'} uppercase`}>
                     {wall.side.toUpperCase()} WALL @ {wall.price.toLocaleString()}
                   </span>
-                  <span className="text-xs text-white font-medium">{wall.merchant}...</span>
+                  <span title={wall.merchant} className="text-xs text-white font-medium truncate max-w-[220px]">{wall.merchant}</span>
                 </div>
                 <div className="flex flex-col items-end">
                   <span className="text-sm font-bold text-white">{(wall.volume / 1000).toFixed(1)}k <span className="text-gray-500 text-[10px]">USDT</span></span>

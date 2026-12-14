@@ -61,7 +61,25 @@ const VolumeFlow = ({ buy_pressure = 0, sell_pressure = 0, delta_surplus = 0 }) 
       {/* Delta Surplus Visualization */}
       <div className="pt-6 border-t border-white/10">
         <div className="flex justify-between items-center mb-4">
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Superávit Delta (Rotación Neta)</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Superávit Delta (Rotación Neta)</span>
+            <span className="relative group inline-flex items-center">
+              <button
+                type="button"
+                aria-label="Explicación de Superávit Delta"
+                title="Diferencia neta entre el volumen rotado de compra y el de venta (Compra - Venta). Positivo (+): domina presión compradora; Negativo (-): domina presión vendedora."
+                className="w-4 h-4 rounded-full border border-white/20 text-[10px] font-black text-gray-400 hover:text-white hover:border-premium-accent flex items-center justify-center cursor-help focus:outline-none"
+              >
+                ?
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3 rounded-lg bg-[#131314] border border-white/15 text-[11px] font-normal normal-case tracking-normal text-gray-300 shadow-2xl z-30"
+              >
+                Diferencia neta entre el volumen rotado de compra y el de venta (Compra − Venta). Positivo (+): domina presión compradora; Negativo (−): domina presión vendedora.
+              </span>
+            </span>
+          </div>
           <span className={`text-lg font-black ${isPositive ? 'text-premium-success' : 'text-premium-danger'}`}>
             {isPositive ? '+' : ''}{delta_surplus.toFixed(2)} USDT
           </span>

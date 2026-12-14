@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 /**
- * useMarketStream (v3.3)
+ * useMarketStream (v5.0)
  * Polling hook for both Pulse (general data) and Strategy (/spread logic).
  */
 const API_URL = import.meta.env.VITE_API_URL || ""; 
 
-export function useMarketStream(useMock = false, currency = 'COP', exchange = 'Binance', targetSpread = 1.0, opCost = 0.5) {
+export function useMarketStream(currency = 'COP', exchange = 'Binance', targetSpread = 1.0, opCost = 0.5) {
   const [data, setData] = useState({
     buy_depth: [],
     market_depth: [],

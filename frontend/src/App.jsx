@@ -7,7 +7,6 @@ import MerchantLeaderboard from './components/MerchantLeaderboard';
 import BenefitCalculator from './components/BenefitCalculator';
 
 function App() {
-  const [useMock, setUseMock] = useState(false);
   const [exchange, setExchange] = useState('Binance');
   const [currency, setCurrency] = useState('COP');
   
@@ -19,7 +18,6 @@ function App() {
   const [multiplier, setMultiplier] = useState(1); 
 
   const { data, strategyData, status, isLoadingStrategy } = useMarketStream(
-    useMock, 
     currency, 
     exchange, 
     targetVal, 
@@ -34,7 +32,7 @@ function App() {
       <header className="flex flex-row justify-between items-center mb-16 gap-6">
         <div className="flex flex-col">
           <h1 className="text-4xl font-extrabold tracking-tighter mb-1">
-            FastMoney <span className="gradient-text">P2P v3.3</span>
+            FastMoney <span className="gradient-text">P2P v5.0</span>
           </h1>
           <p className="text-gray-500 text-sm font-medium italic">Sistema Avanzado de Microestructura de Mercado</p>
         </div>
@@ -129,7 +127,7 @@ function App() {
                 <span className="text-[11px] font-mono text-white/40">VPS_DIGITAL_OCEAN_147</span>
               </div>
           </div>
-          <span className="text-[9px] text-gray-700 font-black uppercase tracking-widest text-right">FASTMONEY P2P MICROSTRUCTURE ENGINE v3.2.4</span>
+          <span className="text-[9px] text-gray-700 font-black uppercase tracking-widest text-right">FASTMONEY P2P MICROSTRUCTURE ENGINE v5.0</span>
       </footer>
 
       {/* Background Decorative Elements */}
