@@ -91,7 +91,7 @@ async def get_pulse(pair: str = "USDT-COP", exchange: str = "BINANCE", history: 
                                         "side": side,
                                         "price": ad.price,
                                         "volume": ad.quantity,
-                                        "merchant": ad.merchant[:8]
+                                        "merchant": ad.merchant
                                     })
                 except Exception:
                     pass
