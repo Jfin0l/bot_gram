@@ -10,8 +10,25 @@ logger = logging.getLogger(__name__)
 # El enlace base y modelos se definirán dentro de la clase para permitir Fallback dinámico.
 BASE_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 # La llave se carga dinámicamente para asegurar que el .env esté cargado
-def get_api_key():
-    return os.getenv("GEMINI_API_KEY")
+AI_MAINTENANCE_MESSAGE = (
+    "🛠️ <b>Módulo de IA en mantenimiento</b>\n\n"
+    "El asistente de IA no está disponible temporalmente. "
+    "Puedes seguir usando comandos en tiempo real como "
+    "<code>/TASA</code>, <code>/spread</code>, <code>/volume</code>, "
+    "<code>/depth</code> o <code>/market</code>."
+)
+
+
+def get_api_key() -> str:
+    return (os.getenv("GEMINI_API_KEY") or "").strip()
+
+
+def is_ai_enabled() -> bool:
+    flag = (os.getenv("AI_ENABLED", "true") or "").strip().lower()
+    if flag in ("0", "false", "no", "off"):
+        return False
+    return bool(get_api_key())
+
 
 class GeminiAnalyst:
     def __init__(self):
@@ -23,9 +40,9 @@ class GeminiAnalyst:
         Recibe un diccionario con las directivas preparadas por el ContextBuilder 
         y transita hacia Gemini REST API (HTTPX).
         """
+        if not is_ai_enabled():
+            return AI_MAINTENANCE_MESSAGE
         api_key = get_api_key()
-        if not api_key:
-            return "⚠️ Error: GEMINI_API_KEY no encontrada."
 
         # Estructura del payload según Google AI Studio
         payload = {

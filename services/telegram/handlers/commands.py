@@ -1202,9 +1202,15 @@ async def cmd_market(update, context):
 @rate_limited("/ia")
 async def cmd_ia(update, context):
     """
-    Motor de Consultoría P2P con IA (Gemini 1.5 Flash).
+    Motor de Consultoría P2P con IA (Google Gemini).
     Usa el motor híbrido Router -> Context -> LLM.
     """
+    from services.ai.gemini_client import AI_MAINTENANCE_MESSAGE, is_ai_enabled
+
+    if not is_ai_enabled():
+        await update.message.reply_text(AI_MAINTENANCE_MESSAGE, parse_mode="HTML")
+        return
+
     chat_id = update.effective_chat.id
     user_id = str(chat_id)
     query_text = " ".join(context.args) if context.args else ""

@@ -259,3 +259,28 @@ def test_auto_on_activates_schedule_and_dispatches_tasa(monkeypatch):
         assert "⚠️ Error" not in dispatch_kwargs["text"]
     finally:
         rw.detectors_pool.shutdown(wait=True)
+
+
+def test_ia_returns_maintenance_when_api_key_missing_or_disabled(monkeypatch):
+    commands = _import_commands()
+    from services.ai.gemini_client import GeminiAnalyst, is_ai_enabled
+
+    # 1. Sin GEMINI_API_KEY
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("AI_ENABLED", "true")
+    assert is_ai_enabled() is False
+
+    update, context = _make_update_and_context(user_id=2002, chat_id=2002, args=["analiza", "mercado"])
+    asyncio.run(commands.cmd_ia(update, context))
+
+    assert update.message.reply_text.await_count == 1
+    reply_text = update.message.reply_text.await_args.args[0]
+    assert "mantenimiento" in reply_text.lower()
+
+    # 2. Con API Key presente pero AI_ENABLED=false
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setenv("AI_ENABLED", "false")
+    assert is_ai_enabled() is False
+    direct_reply = asyncio.run(GeminiAnalyst().ask({"system": "", "query": "hola"}))
+    assert "mantenimiento" in direct_reply.lower()
+
