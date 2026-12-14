@@ -59,8 +59,8 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 - `/merchant auto` — Lista de bots detectados filtrados por el exchange actual.
 - `/merchant @usuario` — Perfil forense con **Behavioral Fingerprint**.
 
-### 🧠 Inteligencia Artificial (Premium)
-- `/ia [pregunta]` — **Analista P2P GPT.** Consultoría estratégica basada en datos reales de mercado (Limitado a 2 req/día temporalmente).
+### 🧠 Inteligencia Artificial (Opcional)
+- `/ia [pregunta]` — **Analista P2P con Google Gemini.** Consultoría estratégica opcional basada en datos reales de mercado (si no hay `GEMINI_API_KEY` configurada o `AI_ENABLED=false`, responde en modo mantenimiento).
 
 ### ⏰ Automatización & Alertas
 - `/auto [comando] [opciones] [minutos]` — Programa alertas automáticas periódicas.
