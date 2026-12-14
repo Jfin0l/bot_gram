@@ -145,7 +145,7 @@ class RamWindow:
                     max_limit=float(a.get('max_limit', a.get('max') or 0) or 0),
                     payment_method=str(a.get('payment_method') or a.get('payMethods') or ''),
                     merchant_id=str(a.get('merchant_id', 'N/A')),
-                    ad_id=str(a.get('ad_id', 'N/A'))
+                    ad_id=str(a.get('ad_id') or a.get('advNo') or 'N/A')
                 )
                 if ad.ad_id == "N/A":
                     logger.warning(f"⚠️ [FlowEngine] Ad sin ID recibido para {pair}. El tracker de flujo requiere advNo.")

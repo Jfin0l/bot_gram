@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import json
 from pathlib import Path
@@ -8,9 +9,19 @@ import threading
 _local_db_state = threading.local()
 
 def get_db_connection(timeout=30):
+    db_path_str = os.fspath(DB_PATH)
     conn = getattr(_local_db_state, 'conn', None)
-    if conn is None:
-        conn = sqlite3.connect(DB_PATH, timeout=timeout, isolation_level=None)
+    cached_path = getattr(_local_db_state, 'db_path', None)
+    if conn is None or cached_path != db_path_str:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        parent_dir = os.path.dirname(db_path_str)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        conn = sqlite3.connect(db_path_str, timeout=timeout, isolation_level=None)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
@@ -19,6 +30,7 @@ def get_db_connection(timeout=30):
         except Exception:
             pass
         _local_db_state.conn = conn
+        _local_db_state.db_path = db_path_str
     return conn
 
 # Ruta absoluta basada en la raíz del proyecto para evitar duplicidad de DBs por CWD

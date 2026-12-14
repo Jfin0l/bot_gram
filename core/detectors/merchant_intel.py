@@ -22,7 +22,7 @@ def detect_merchant_intel(ram_window, pair: str, snap):
     buys = sorted([ad for ad in snap.ads if ad.side == 'buy'], key=lambda x: x.price, reverse=True)
     sells = sorted([ad for ad in snap.ads if ad.side == 'sell'], key=lambda x: x.price)
     
-    conn = sqlite3.connect(db.DB_PATH)
+    conn = db.get_db_connection()
     cur = conn.cursor()
     ts = snap.timestamp.isoformat()
     
@@ -61,12 +61,10 @@ def detect_merchant_intel(ram_window, pair: str, snap):
         days = cfg.get('history_days', 7)
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
         cur.execute("DELETE FROM merchant_history WHERE timestamp < ?", (cutoff,))
-        
-        conn.commit()
     except Exception as e:
         logger.error(f"Error en merchant_intel (detect): {e}")
     finally:
-        conn.close()
+        cur.close()
 
 def _process_side(cur, ads, pair, side, ts):
     unique_merchants = {}
@@ -134,9 +132,9 @@ def calculate_automation_score(merchant_id: str) -> Dict[str, Any]:
     w_pers = cfg.get('weight_persistence', 0.3)
     w_rel  = cfg.get('weight_relist', 0.3)
     
-    conn = sqlite3.connect(db.DB_PATH)
-    conn.row_factory = sqlite3.Row
+    conn = db.get_db_connection()
     cur = conn.cursor()
+    cur.row_factory = sqlite3.Row
     
     try:
         # 1. Frecuencia de cambios (F)
@@ -249,4 +247,4 @@ def calculate_automation_score(merchant_id: str) -> Dict[str, Any]:
         logger.error(f"Error calculando score para {merchant_id}: {e}")
         return {'score': 0, 'classification': 'ERROR', 'metrics': {}}
     finally:
-        conn.close()
+        cur.close()
