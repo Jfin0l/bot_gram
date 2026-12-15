@@ -98,3 +98,141 @@ def test_mpi_depth_resilience_vs_varies_with_orderbook(monkeypatch):
         assert vs_deep > vs_moderate > vs_thin
     finally:
         rw.detectors_pool.shutdown(wait=True)
+
+
+def test_prune_old_records_removes_expired_history_and_preserves_protected_tables():
+    """Verifica que prune_old_records(days=15) borre histórico viejo, conserve datos recientes y proteja usuarios/agregados."""
+    from datetime import timedelta
+    import pytest
+
+    now = datetime.now(timezone.utc)
+    old_ts = (now - timedelta(days=20)).isoformat()
+    recent_ts = (now - timedelta(days=2)).isoformat()
+
+    conn = db.get_db_connection()
+    cur = conn.cursor()
+    try:
+        # Insertar histórico viejo (20 días) y reciente (2 días) en tablas podables
+        cur.execute(
+            "INSERT INTO raw_responses (timestamp_utc, exchange, fiat, trade_type, raw_json) VALUES (?,?,?,?,?)",
+            (old_ts, "binance", "COP", "BUY", "{}"),
+        )
+        cur.execute(
+            "INSERT INTO raw_responses (timestamp_utc, exchange, fiat, trade_type, raw_json) VALUES (?,?,?,?,?)",
+            (recent_ts, "binance", "COP", "BUY", "{}"),
+        )
+        cur.execute(
+            "INSERT INTO snapshots (timestamp_utc, pair, rows_fetched) VALUES (?,?,?)",
+            (old_ts, "BINANCE_USDT-COP", 100),
+        )
+        cur.execute(
+            "INSERT INTO snapshots (timestamp_utc, pair, rows_fetched) VALUES (?,?,?)",
+            (recent_ts, "BINANCE_USDT-COP", 100),
+        )
+        cur.execute(
+            "INSERT INTO ad_lifecycle (ad_id, merchant_id, pair, side, first_seen, last_seen) VALUES (?,?,?,?,?,?)",
+            ("old_ad", "m1", "BINANCE_USDT-COP", "buy", old_ts, old_ts),
+        )
+        cur.execute(
+            "INSERT INTO ad_lifecycle (ad_id, merchant_id, pair, side, first_seen, last_seen) VALUES (?,?,?,?,?,?)",
+            ("new_ad", "m1", "BINANCE_USDT-COP", "buy", recent_ts, recent_ts),
+        )
+        cur.execute(
+            "INSERT INTO ad_behavior_history (ad_id, price, volume, position, timestamp) VALUES (?,?,?,?,?)",
+            ("old_ad", 3500.0, 500.0, 1, old_ts),
+        )
+        cur.execute(
+            "INSERT INTO ad_behavior_history (ad_id, price, volume, position, timestamp) VALUES (?,?,?,?,?)",
+            ("new_ad", 3500.0, 500.0, 1, recent_ts),
+        )
+        cur.execute(
+            "INSERT INTO merchant_history (merchant_id, merchant_name, pair, side, price, position, volume, timestamp) VALUES (?,?,?,?,?,?,?,?)",
+            ("m1", "Trader1", "BINANCE_USDT-COP", "buy", 3500.0, 1, 500.0, old_ts),
+        )
+        cur.execute(
+            "INSERT INTO merchant_history (merchant_id, merchant_name, pair, side, price, position, volume, timestamp) VALUES (?,?,?,?,?,?,?,?)",
+            ("m1", "Trader1", "BINANCE_USDT-COP", "buy", 3500.0, 1, 500.0, recent_ts),
+        )
+        cur.execute(
+            "INSERT INTO events (event_type, pair, timestamp, severity, details) VALUES (?,?,?,?,?)",
+            ("volatility", "BINANCE_USDT-COP", old_ts, 1, "{}"),
+        )
+        cur.execute(
+            "INSERT INTO events (event_type, pair, timestamp, severity, details) VALUES (?,?,?,?,?)",
+            ("volatility", "BINANCE_USDT-COP", recent_ts, 1, "{}"),
+        )
+        cur.execute(
+            "INSERT INTO market_metrics_history (pair, metric_name, value, timestamp) VALUES (?,?,?,?)",
+            ("BINANCE_USDT-COP", "avg_spread_top50", 0.5, old_ts),
+        )
+        cur.execute(
+            "INSERT INTO market_metrics_history (pair, metric_name, value, timestamp) VALUES (?,?,?,?)",
+            ("BINANCE_USDT-COP", "avg_spread_top50", 0.6, recent_ts),
+        )
+        cur.execute(
+            "INSERT INTO spread_analysis (pair, timestamp, spread_pct) VALUES (?,?,?)",
+            ("BINANCE_USDT-COP", old_ts, 0.5),
+        )
+        cur.execute(
+            "INSERT INTO spread_analysis (pair, timestamp, spread_pct) VALUES (?,?,?)",
+            ("BINANCE_USDT-COP", recent_ts, 0.6),
+        )
+
+        # Insertar registros protegidos (usuarios, alertas /auto y estadísticas agregadas)
+        cur.execute(
+            "INSERT INTO user_preferences (user_id, currency, exchange, tier) VALUES (?,?,?,?)",
+            ("u_keep", "COP", "binance", "PRO"),
+        )
+        cur.execute(
+            "INSERT INTO scheduled_tasks (user_id, command, options, interval_minutes, created_at) VALUES (?,?,?,?,?)",
+            ("u_keep", "spread", "COP", 60, old_ts),
+        )
+        cur.execute(
+            "INSERT INTO aggregated_prices (pair, bucket_start, avg_price) VALUES (?,?,?)",
+            ("BINANCE_USDT-COP", old_ts, 3500.0),
+        )
+        cur.execute(
+            "INSERT INTO merchant_stats (merchant, pair, side, volume_usdt, avg_price, ad_count, hour, date) VALUES (?,?,?,?,?,?,?,?)",
+            ("Trader1", "BINANCE_USDT-COP", "buy", 10000.0, 3500.0, 5, 10, "2026-01-01"),
+        )
+        cur.execute(
+            "INSERT INTO merchant_registry (merchant_id, nickname, last_seen) VALUES (?,?,?)",
+            ("m1", "Trader1", old_ts),
+        )
+    finally:
+        cur.close()
+
+    result = db.prune_old_records(days=15, run_vacuum=True)
+
+    assert result["total_deleted"] == 8
+    assert result["vacuum"] in ("vacuum", "incremental_vacuum")
+
+    cur = db.get_db_connection().cursor()
+    try:
+        for tbl in (
+            "raw_responses",
+            "snapshots",
+            "ad_lifecycle",
+            "ad_behavior_history",
+            "merchant_history",
+            "events",
+            "market_metrics_history",
+            "spread_analysis",
+        ):
+            cur.execute(f"SELECT COUNT(*) FROM {tbl}")
+            assert cur.fetchone()[0] == 1, f"Se esperaba 1 registro reciente intacto en {tbl}"
+
+        for protected_tbl in (
+            "user_preferences",
+            "scheduled_tasks",
+            "aggregated_prices",
+            "merchant_stats",
+            "merchant_registry",
+        ):
+            cur.execute(f"SELECT COUNT(*) FROM {protected_tbl}")
+            assert cur.fetchone()[0] == 1, f"Tabla protegida alterada: {protected_tbl}"
+    finally:
+        cur.close()
+
+    with pytest.raises(ValueError):
+        db.prune_old_records(days=0)

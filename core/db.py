@@ -540,23 +540,77 @@ def save_spread_entry(pair: str, cost: float, revenue: float, spread: float, det
     pass # conn.close()
 
 
-def cleanup_old_data(days: int = 30):
-    """Elimina datos antiguos para mantener la DB ligera (retención de 30 días)."""
+def prune_old_records(days: int = 15, run_vacuum: bool = True) -> dict:
+    """Elimina registros históricos de alto volumen mayores a `days` días.
+
+    Conserva intactas las tablas de usuarios, configuraciones, alertas `/auto`
+    (`user_preferences`, `scheduled_tasks`, `blacklist`, `daily_waitlist`, `donations`)
+    y estadísticas agregadas (`aggregated_prices`, `merchant_stats`, `merchant_registry`).
+    """
+    if days < 1:
+        raise ValueError("`days` debe ser un entero >= 1")
+
     conn = get_db_connection()
     cur = conn.cursor()
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+    # Solo tablas históricas/volátiles de alto volumen (tabla -> columna de timestamp)
+    prunable_tables = [
+        ("raw_responses", "timestamp_utc"),
+        ("snapshots", "timestamp_utc"),
+        ("ad_behavior_history", "timestamp"),
+        ("ad_lifecycle", "last_seen"),
+        ("merchant_history", "timestamp"),
+        ("events", "timestamp"),
+        ("market_metrics_history", "timestamp"),
+        ("spread_analysis", "timestamp"),
+    ]
+
+    deleted_counts = {}
+    vacuum_status = "skipped"
+
     try:
-        # Limpiar spreads antiguos
-        cur.execute("DELETE FROM spread_analysis WHERE timestamp < ?", (cutoff,))
-        # Limpiar métricas antiguas
-        cur.execute("DELETE FROM market_metrics_history WHERE timestamp < ?", (cutoff,))
-        # Limpiar logs de uso antiguos
-        cur.execute("DELETE FROM bot_usage_logs WHERE timestamp < ?", (cutoff,))
-        conn.commit()
-    except Exception:
-        pass
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        existing_tables = {row[0] for row in cur.fetchall()}
+
+        for table, ts_col in prunable_tables:
+            if table not in existing_tables:
+                continue
+            cur.execute(f"DELETE FROM {table} WHERE {ts_col} < ?", (cutoff,))
+            deleted_counts[table] = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+
+        if run_vacuum:
+            try:
+                cur.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except Exception:
+                pass
+            try:
+                cur.execute("PRAGMA auto_vacuum")
+                av_row = cur.fetchone()
+                av_mode = av_row[0] if av_row else 0
+                if av_mode == 2:
+                    cur.execute("PRAGMA incremental_vacuum")
+                    vacuum_status = "incremental_vacuum"
+                else:
+                    cur.execute("VACUUM")
+                    vacuum_status = "vacuum"
+            except Exception as vac_err:
+                vacuum_status = f"error: {vac_err}"
     finally:
-        pass # conn.close()
+        cur.close()
+
+    return {
+        "days": days,
+        "cutoff": cutoff,
+        "deleted": deleted_counts,
+        "total_deleted": sum(deleted_counts.values()),
+        "vacuum": vacuum_status,
+    }
+
+
+def cleanup_old_data(days: int = 15):
+    """Compatibilidad con el scheduler: delega en `prune_old_records`."""
+    return prune_old_records(days=days, run_vacuum=True)
 
 
 def fetch_spread_analysis(pair: str, hours: int = 24):

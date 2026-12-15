@@ -40,10 +40,15 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
             log.exception(f"Error en job_merchant_stats: {e}")
 
     def job_cleanup_db():
-        log.info("Scheduler: Ejecutando limpieza de DB (retención 30 días)...")
+        log.info("Scheduler: Ejecutando poda automática de DB (retención 15 días)...")
         try:
-            from core.db import cleanup_old_data
-            cleanup_old_data(days=30)
+            from core.db import prune_old_records
+            res = prune_old_records(days=15, run_vacuum=True)
+            log.info(
+                "Scheduler: Poda DB completada (eliminados=%s, vacuum=%s)",
+                res.get("total_deleted", 0),
+                res.get("vacuum"),
+            )
         except Exception as e:
             log.exception(f"Error en job_cleanup_db: {e}")
 

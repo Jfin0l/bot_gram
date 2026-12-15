@@ -56,8 +56,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Enable verbose logging for telegram to help debug incoming updates
-logging.getLogger("telegram").setLevel(logging.DEBUG)
+# Silenciar ruido DEBUG/INFO de librerías de red y polling para evitar crecimiento masivo de logs
+for _noisy_logger in ("httpx", "httpcore", "telegram", "telegram.ext", "apscheduler"):
+    logging.getLogger(_noisy_logger).setLevel(logging.WARNING)
 
 
 from services.telegram.handlers.commands import *
