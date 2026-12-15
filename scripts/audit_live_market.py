@@ -96,6 +96,7 @@ _ensure_optional_runtime_shims()
 
 from core import app_config, db, pipeline, ram_window  # noqa: E402
 from exchanges.factory import ExchangeFactory  # noqa: E402
+from services.analytics.depth import calculate_slippage as compute_real_slippage  # noqa: E402
 from services.analytics.microstructure import calculate_mpi  # noqa: E402
 
 
@@ -106,27 +107,6 @@ DEFAULT_FEES_PCT: Dict[str, Dict[str, float]] = {
     "binance": {"maker": 0.16, "taker": 0.00},
     "bybit": {"maker": 0.00, "taker": 0.00},
 }
-
-
-def compute_real_slippage(ads: List[Any], target_usdt: float) -> Tuple[Optional[float], float]:
-    """Calcula slippage real (%) para ejecutar `target_usdt` sobre una lista de anuncios."""
-    if not ads:
-        return None, 0.0
-    effective = sorted(ads, key=lambda a: a.price, reverse=(ads[0].side == "buy"))
-    total_vol = 0.0
-    total_cost = 0.0
-    for ad in effective:
-        if total_vol >= target_usdt:
-            break
-        qty = min(ad.quantity, target_usdt - total_vol)
-        total_vol += qty
-        total_cost += qty * ad.price
-    if total_vol < target_usdt or total_vol == 0:
-        return None, total_vol
-    avg_price = total_cost / total_vol
-    top1_price = effective[0].price
-    slippage_pct = abs((avg_price / top1_price - 1.0) * 100.0) if top1_price else 0.0
-    return avg_price, slippage_pct
 
 
 def detect_walls_dual(buys: List[Any], sells: List[Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
