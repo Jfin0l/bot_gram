@@ -51,3 +51,50 @@ def test_detectors_smoke(tmp_path, monkeypatch):
         assert m is None or isinstance(m, dict)
     finally:
         rw.detectors_pool.shutdown(wait=True)
+
+
+def test_mpi_depth_resilience_vs_varies_with_orderbook(monkeypatch):
+    """Verifica que el pilar Vs del MPI calcula slippage real y no queda fijo en 0.50."""
+    from services.analytics.microstructure import calculate_mpi
+
+    rw = RamWindow(window_seconds=300)
+    rw._run_detectors = lambda *a, **k: None
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr("services.analytics.microstructure.get_global", lambda: rw)
+
+    try:
+        # 1. Libro profundo y apretado (slippage ~0% para 10k USDT -> Vs cercano a 1.0)
+        deep_ads = [
+            {"price": 4000.0, "quantity": 15000.0, "merchant_name": "m_buy", "side": "buy", "advNo": "db1"},
+            {"price": 3995.0, "quantity": 15000.0, "merchant_name": "m_sell_1", "side": "sell", "advNo": "ds1"},
+            {"price": 3994.0, "quantity": 15000.0, "merchant_name": "m_sell_2", "side": "sell", "advNo": "ds2"},
+        ]
+        rw.append_snapshot("BINANCE_USDT-COP", deep_ads, timestamp=now)
+        mpi_deep = calculate_mpi("BINANCE_USDT-COP")
+        vs_deep = mpi_deep["factors"]["depth"]
+
+        # 2. Libro con slippage moderado (~1.0% para 10k USDT -> Vs intermedio ~0.50? usamos ~0.6% -> Vs ~0.70)
+        moderate_ads = [
+            {"price": 4000.0, "quantity": 10000.0, "merchant_name": "m_buy", "side": "buy", "advNo": "mb1"},
+            {"price": 3990.0, "quantity": 5000.0, "merchant_name": "m_sell_1", "side": "sell", "advNo": "ms1"},
+            {"price": 3942.0, "quantity": 10000.0, "merchant_name": "m_sell_2", "side": "sell", "advNo": "ms2"},
+        ]
+        rw.append_snapshot("BINANCE_USDT-VES", moderate_ads, timestamp=now)
+        mpi_moderate = calculate_mpi("BINANCE_USDT-VES")
+        vs_moderate = mpi_moderate["factors"]["depth"]
+
+        # 3. Libro ilíquido (<10k USDT totales -> Vs = 0.0)
+        thin_ads = [
+            {"price": 4000.0, "quantity": 500.0, "merchant_name": "m_buy", "side": "buy", "advNo": "tb1"},
+            {"price": 3990.0, "quantity": 500.0, "merchant_name": "m_sell", "side": "sell", "advNo": "ts1"},
+        ]
+        rw.append_snapshot("BYBIT_USDT-COP", thin_ads, timestamp=now)
+        mpi_thin = calculate_mpi("BYBIT_USDT-COP")
+        vs_thin = mpi_thin["factors"]["depth"]
+
+        assert vs_deep > 0.95
+        assert 0.55 < vs_moderate < 0.85
+        assert vs_thin == 0.0
+        assert vs_deep > vs_moderate > vs_thin
+    finally:
+        rw.detectors_pool.shutdown(wait=True)

@@ -55,15 +55,17 @@ def calculate_mpi(pair: str = 'USDT-COP') -> dict:
         # Consultamos la tabla ad_lifecycle para cambios recientes
         # Nota: Rp = Cambios / Umbral (20 por minuto -> 100 en 5 min)
         # Como es una métrica nueva, si no hay datos usamos un valor base
-        conn = db.sqlite3.connect(db.DB_PATH)
+        conn = db.get_db_connection()
         cur = conn.cursor()
-        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
-        cur.execute(
-            "SELECT SUM(price_changes) FROM ad_lifecycle WHERE pair = ? AND last_seen >= ?",
-            (pair, cutoff)
-        )
-        total_changes = cur.fetchone()[0] or 0
-        conn.close()
+        try:
+            cutoff = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+            cur.execute(
+                "SELECT SUM(price_changes) FROM ad_lifecycle WHERE pair = ? AND last_seen >= ?",
+                (pair, cutoff)
+            )
+            total_changes = cur.fetchone()[0] or 0
+        finally:
+            cur.close()
         
         rp = normalize(total_changes, 0, 50) # Umbral de 50 cambios en 5 min para el top
     except Exception:
@@ -84,14 +86,19 @@ def calculate_mpi(pair: str = 'USDT-COP') -> dict:
     # 4. Depth Resilience (Vs) - Peso: 20%
     # Slippage inverso. Si el slippage es bajo, Vs es alto.
     try:
-        # Importamos localmente para evitar circulares
         from services.analytics.depth import calculate_slippage
-        # Calculamos slippage para $10,000 en el lado de compra (SELL ads)
-        _, slip_buy = calculate_slippage(sells, 10000)
-        # Vs = 1 - Slippage (normalizado, asumiendo max 2% como muy bajo)
-        vs = 1.0 - normalize(slip_buy, 0, 2.0)
-    except Exception:
-        vs = 0.5
+        # Evaluamos slippage para $10,000 en el lado de venta (o compra si falta)
+        target_ads = sells if sells else buys
+        avg_price, slip_buy = calculate_slippage(target_ads, 10000)
+        if avg_price is None:
+            # Liquidez insuficiente para absorber 10,000 USDT -> resiliencia nula
+            vs = 0.0
+        else:
+            # Vs = 1 - Slippage (normalizado, asumiendo max 2% como muy bajo)
+            vs = 1.0 - normalize(slip_buy, 0.0, 2.0)
+    except Exception as exc:
+        logger.warning(f"Error calculando Vs en calculate_mpi({pair}): {exc}")
+        vs = 0.0
 
     # Cálculo Final
     weights = [0.35, 0.25, 0.20, 0.20]

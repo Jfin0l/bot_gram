@@ -1,10 +1,45 @@
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from statistics import mean
 from core.ram_window import get_global
 from core.processor import format_num, format_vol, ai_meta
 from core import app_config
 import hashlib
-import numpy as np
+
+
+def calculate_slippage(ads, target_usdt: float) -> Tuple[Optional[float], float]:
+    """Calcula el precio promedio efectivo y el slippage (%) para ejecutar `target_usdt`.
+
+    Convención del libro en bot_gram:
+    - side='buy'  (Tab Compra): merchants vendiendo USDT; mejor precio = menor (ascendente).
+    - side='sell' (Tab Venta):  merchants comprando USDT; mejor precio = mayor (descendente).
+
+    Si la liquidez total disponible es menor que `target_usdt`, retorna `(None, total_vol)`.
+    """
+    if not ads or target_usdt <= 0:
+        return None, 0.0
+
+    effective_ads = sorted(ads, key=lambda a: a.price, reverse=(ads[0].side == 'sell'))
+    total_vol = 0.0
+    total_cost = 0.0
+
+    for ad in effective_ads:
+        if total_vol >= target_usdt:
+            break
+        qty = min(float(ad.quantity), target_usdt - total_vol)
+        if qty <= 0:
+            continue
+        total_vol += qty
+        total_cost += qty * float(ad.price)
+
+    if total_vol < target_usdt or total_vol <= 0:
+        return None, total_vol
+
+    avg_price = total_cost / total_vol
+    top1_price = float(effective_ads[0].price)
+    if top1_price <= 0:
+        return avg_price, 0.0
+    slippage = abs((avg_price / top1_price - 1.0) * 100.0)
+    return avg_price, slippage
 
 
 def handle_depth(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -> str:
@@ -47,7 +82,7 @@ def handle_depth(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -
         if not ads: return []
         
         volumes = [a.quantity for a in ads[:10]]
-        avg_vol_top10 = np.mean(volumes) if len(volumes) >= 5 else 1000
+        avg_vol_top10 = mean(volumes) if len(volumes) >= 5 else 1000
         walls = []
         for i, ad in enumerate(ads[:50]): # Buscamos en el top 50
             # Definición de Muro (>5% del total de liquidez inmediata o Multiplier)
@@ -91,35 +126,10 @@ def handle_depth(args: List[str], pair: str = 'USDT-COP', user_id: str = None) -
         
         return "\n".join(lines) + ai_meta({"type": "muros", "pair": pair, "buy_walls": len(buy_walls), "sell_walls": len(sell_walls)}, user_id)
 
-    # Caso estándar con Slippage y Muros resumidos
-    def calculate_slippage(ads, target_usdt):
-        total_vol = 0
-        total_cost = 0
-        if not ads:
-            return None, 0
-
-        # Para el slippage necesitamos el orden inverso (los mejores precios primero para el usuario)
-        # Usuario compra -> ve SELL ads (el mas barato primero)
-        # Usuario vende -> ve BUY ads (el que mas paga primero)
-        effective_ads = sorted(ads, key=lambda a: a.price, reverse=(ads[0].side == 'buy'))
-        
-        for ad in effective_ads:
-            if total_vol >= target_usdt:
-                break
-            qty = min(ad.quantity, target_usdt - total_vol)
-            total_vol += qty
-            total_cost += qty * ad.price
-
-        if total_vol < target_usdt:
-            return None, total_vol
-        avg_price = total_cost / total_vol
-        top1_price = effective_ads[0].price
-        slippage = abs((avg_price / top1_price - 1) * 100)
-        return avg_price, slippage
-
     # Cálculo de Estado Térmico basado en Slippage de 10k USDT
-    _, slip_buy = calculate_slippage(sells, 10000)
-    if slip_buy is None: slip_buy = 2.0 # castigo por falta de liquidez
+    avg_p_buy, slip_buy = calculate_slippage(sells, 10000)
+    if avg_p_buy is None:
+        slip_buy = 2.0  # castigo por falta de liquidez
     
     if slip_buy < 0.15:
         thermal = "❄️ COLD (Liquidación profunda/Estable)"
