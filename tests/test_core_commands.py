@@ -284,3 +284,115 @@ def test_ia_returns_maintenance_when_api_key_missing_or_disabled(monkeypatch):
     direct_reply = asyncio.run(GeminiAnalyst().ask({"system": "", "query": "hola"}))
     assert "mantenimiento" in direct_reply.lower()
 
+
+def test_analyze_strategy_windows_synthetic_and_empty_db(tmp_path):
+    """Verifica el analizador histórico en modo solo lectura con datos sintéticos y con BD vacía."""
+    import json
+    import sqlite3
+    from scripts.analyze_strategy_windows import analyze_database, format_report
+
+    # 1. BD vacía (sin tablas) -> no debe fallar
+    empty_db = tmp_path / "empty.db"
+    sqlite3.connect(empty_db).close()
+    empty_report = analyze_database(empty_db, fiats=["COP", "VES"], days=30)
+    assert empty_report["pairs"] == {}
+    assert empty_report["bank_ranking"] == {}
+    assert "No se encontraron registros" in format_report(empty_report)
+
+    # 2. BD poblada con datos sintéticos (spread_analysis + raw_responses)
+    synth_db = tmp_path / "synthetic_p2p.db"
+    conn = sqlite3.connect(synth_db)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        CREATE TABLE spread_analysis (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pair TEXT NOT NULL,
+            timestamp TEXT NOT NULL,
+            avg_cost REAL,
+            avg_revenue REAL,
+            spread_pct REAL,
+            details TEXT
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE raw_responses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp_utc TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            fiat TEXT NOT NULL,
+            trade_type TEXT NOT NULL,
+            raw_json TEXT NOT NULL
+        )
+        """
+    )
+
+    now_utc = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    base_day = now_utc - timedelta(days=2)
+
+    # Insertar 2 días de datos para BINANCE_USDT-COP:
+    # - 14:00 UTC (09:00 UTC-5): spread bruto 0.50% -> neto 0.18% (bajo)
+    # - 03:00 UTC (22:00 UTC-5): spread bruto 1.50% -> neto 1.18% (> 1.0% y > 0.8%)
+    for d in range(2):
+        ts_morning = (base_day + timedelta(days=d)).replace(hour=14)
+        ts_night = (base_day + timedelta(days=d)).replace(hour=3)
+        cur.execute(
+            "INSERT INTO spread_analysis (pair, timestamp, avg_cost, avg_revenue, spread_pct, details) VALUES (?,?,?,?,?,?)",
+            ("BINANCE_USDT-COP", ts_morning.isoformat(), 3500.0, 3482.5, 0.50, "morning"),
+        )
+        cur.execute(
+            "INSERT INTO spread_analysis (pair, timestamp, avg_cost, avg_revenue, spread_pct, details) VALUES (?,?,?,?,?,?)",
+            ("BINANCE_USDT-COP", ts_night.isoformat(), 3570.0, 3517.2, 1.50, "night"),
+        )
+
+    # Insertar raw_responses en 3 ventanas horarias distintas para ranking de bancos
+    for h_offset in range(3):
+        ts_raw = (base_day + timedelta(hours=h_offset)).isoformat()
+        buy_payload = {
+            "data": [
+                {"adv": {"price": "3550", "tradeType": "BUY", "tradeMethods": [{"tradeMethodName": "Bancolombia S.A"}]}},
+                {"adv": {"price": "3515", "tradeType": "BUY", "tradeMethods": [{"tradeMethodName": "Nequi"}]}},
+            ]
+        }
+        sell_payload = {
+            "data": [
+                {"adv": {"price": "3500", "tradeType": "SELL", "tradeMethods": [{"tradeMethodName": "Bancolombia S.A"}]}},
+                {"adv": {"price": "3500", "tradeType": "SELL", "tradeMethods": [{"tradeMethodName": "Nequi"}]}},
+            ]
+        }
+        cur.execute(
+            "INSERT INTO raw_responses (timestamp_utc, exchange, fiat, trade_type, raw_json) VALUES (?,?,?,?,?)",
+            (ts_raw, "binance", "COP", "BUY", json.dumps(buy_payload)),
+        )
+        cur.execute(
+            "INSERT INTO raw_responses (timestamp_utc, exchange, fiat, trade_type, raw_json) VALUES (?,?,?,?,?)",
+            (ts_raw, "binance", "COP", "SELL", json.dumps(sell_payload)),
+        )
+
+    conn.commit()
+    conn.close()
+
+    report = analyze_database(synth_db, fiats=["COP", "VES"], days=30, min_bank_samples=2)
+    assert "BINANCE_USDT-COP" in report["pairs"]
+    cop = report["pairs"]["BINANCE_USDT-COP"]
+
+    # 03:00 UTC == 22:00 UTC-5 debe ser la mejor franja horaria
+    assert cop["best_hours"][0]["hour_utc_minus_5"] == 22
+    assert cop["opportunities"]["gt_0_8_count"] == 2
+    assert cop["opportunities"]["gt_1_0_count"] == 2
+    assert cop["opportunities"]["avg_intraday_rebound_pct"] is not None
+    assert cop["opportunities"]["avg_intraday_rebound_pct"] > 0
+
+    # Bancolombia S.A (+1.43% bruto -> +1.11% neto) debe liderar sobre Nequi (+0.43% bruto -> +0.11% neto)
+    banks = report["bank_ranking"]["BINANCE_USDT-COP"]
+    assert len(banks) == 2
+    assert banks[0]["bank"] == "Bancolombia S.A"
+    assert banks[0]["avg_net_pct"] > banks[1]["avg_net_pct"]
+
+    rendered = format_report(report)
+    assert "HEATMAP HORARIO (UTC-5" in rendered
+    assert "Bancolombia S.A" in rendered
+
+
