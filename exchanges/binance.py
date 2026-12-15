@@ -1,10 +1,27 @@
 # exchanges/binance.py
 import requests
 import logging
+import statistics
 from typing import List, Tuple, Dict, Any
 from .interface import ExchangeInterface
 
 log = logging.getLogger(__name__)
+
+MIN_AD_QUANTITY_USDT = 10.0
+MAX_PRICE_DEVIATION_PCT = 0.10  # +/-10% respecto a la mediana del lado
+
+
+def _filter_price_outliers(ads: List[Dict[str, Any]], max_dev: float = MAX_PRICE_DEVIATION_PCT) -> List[Dict[str, Any]]:
+    """Descarta anuncios con precios atípicos extremos respecto a la mediana del lado."""
+    if len(ads) < 3:
+        return ads
+    median_price = statistics.median(a["price"] for a in ads)
+    if median_price <= 0:
+        return ads
+    low = median_price * (1.0 - max_dev)
+    high = median_price * (1.0 + max_dev)
+    filtered = [a for a in ads if low <= a["price"] <= high]
+    return filtered or ads
 
 class BinanceExchange(ExchangeInterface):
     @property
@@ -65,20 +82,49 @@ class BinanceExchange(ExchangeInterface):
     def _simplify(self, raw_list: List[Dict], side: str) -> List[Dict]:
         ads = []
         for item in raw_list:
+            if not isinstance(item, dict):
+                continue
             try:
-                adv = item.get("adv", {})
-                advertiser = item.get("advertiser", {})
+                adv = item.get("adv", {}) or {}
+                advertiser = item.get("advertiser", {}) or {}
+
+                # Descartar anuncios no comerciables, ocultos o exclusivos/promocionales
+                if adv.get("isTradable") is False:
+                    continue
+                if item.get("privilegeType") not in (None, 0, "") or adv.get("privilegeType") not in (None, 0, ""):
+                    continue
+                if adv.get("invisibleReason") or adv.get("invisibleType"):
+                    continue
+
+                price = float(adv["price"])
+                qty = float(adv.get("tradableQuantity") or adv.get("surplusAmount") or 0)
+                min_limit = float(adv.get("minSingleTransAmount") or 0)
+                max_limit = float(adv.get("dynamicMaxSingleTransAmount") or 0)
+
+                # Descartar precios inválidos, liquidez/montos irrisorios (< 10 USDT) o límites invertidos
+                if price <= 0 or qty < MIN_AD_QUANTITY_USDT:
+                    continue
+                if max_limit > 0 and (max_limit / price) < MIN_AD_QUANTITY_USDT:
+                    continue
+                if max_limit > 0 and min_limit > max_limit:
+                    continue
+
+                methods = [
+                    m.get("tradeMethodName", "").strip()
+                    for m in (adv.get("tradeMethods") or [])
+                    if isinstance(m, dict) and m.get("tradeMethodName")
+                ]
                 ads.append({
                     'ad_id': str(adv.get("advNo", "N/A")),
-                    'price': float(adv["price"]),
-                    'quantity': float(adv.get("tradableQuantity") or adv.get("surplusAmount") or 0),
+                    'price': price,
+                    'quantity': qty,
                     'merchant_name': advertiser.get("nickName", advertiser.get("nick", "N/A")),
                     'merchant_id': advertiser.get("userNo", "N/A"),
-                    'min_limit': float(adv.get("minSingleTransAmount") or 0),
-                    'max_limit': float(adv.get("dynamicMaxSingleTransAmount") or 0),
-                    'payment_method': ", ".join([m.get("tradeMethodName", "") for m in adv.get("tradeMethods", [])]),
+                    'min_limit': min_limit,
+                    'max_limit': max_limit,
+                    'payment_method': ", ".join(methods) or "N/A",
                     'side': side
                 })
             except Exception:
                 continue
-        return ads
+        return _filter_price_outliers(ads)

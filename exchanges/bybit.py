@@ -1,12 +1,71 @@
 # exchanges/bybit.py
 import requests
 import logging
+import statistics
 import time
 import random
 from typing import List, Tuple, Dict, Any
 from .interface import ExchangeInterface
 
 log = logging.getLogger(__name__)
+
+MIN_AD_QUANTITY_USDT = 10.0
+MAX_PRICE_DEVIATION_PCT = 0.10  # +/-10% respecto a la mediana del lado
+
+# Mapeo legible de los IDs numéricos más frecuentes de métodos de pago en Bybit P2P (COP / VES / globales).
+# Si aparece un ID nuevo no registrado aquí, se conserva el ID original como fallback.
+BYBIT_PAYMENT_MAP: Dict[str, str] = {
+    # Globales
+    "14": "Bank Transfer",
+    # Colombia (COP)
+    "126": "Bancolombia",
+    "209": "Nequi",
+    "236": "Daviplata",
+    "142": "Davivienda",
+    "703": "Bre-B",
+    "243": "BBVA Colombia",
+    "276": "Banco de Bogotá",
+    "268": "PSE",
+    "740": "Nu Colombia",
+    # Venezuela (VES)
+    "130": "Pago Móvil",
+    "137": "Banesco",
+    "302": "Banco de Venezuela",
+    "316": "Mercantil",
+    "318": "BBVA Provincial",
+    "320": "BNC",
+    "321": "Bancamiga",
+}
+
+
+def map_bybit_payment(payment_id: str) -> str:
+    """Traduce un ID numérico de método de pago de Bybit a nombre legible (fallback: el mismo ID)."""
+    key = str(payment_id).strip()
+    return BYBIT_PAYMENT_MAP.get(key, key)
+
+
+def _is_flag_true(val: Any) -> bool:
+    """Evalúa banderas booleanas de Bybit que pueden llegar como bool, int o 'Y'/'N'."""
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        return val.strip().upper() in ("1", "TRUE", "Y", "YES")
+    return False
+
+
+def _filter_price_outliers(ads: List[Dict[str, Any]], max_dev: float = MAX_PRICE_DEVIATION_PCT) -> List[Dict[str, Any]]:
+    """Descarta anuncios con precios trampa/atípicos extremos respecto a la mediana del lado."""
+    if len(ads) < 3:
+        return ads
+    median_price = statistics.median(a["price"] for a in ads)
+    if median_price <= 0:
+        return ads
+    low = median_price * (1.0 - max_dev)
+    high = median_price * (1.0 + max_dev)
+    filtered = [a for a in ads if low <= a["price"] <= high]
+    return filtered or ads
 
 class BybitExchange(ExchangeInterface):
     @property
@@ -85,36 +144,57 @@ class BybitExchange(ExchangeInterface):
             if not isinstance(item, dict):
                 continue
             try:
+                # Descartar anuncios bloqueados, baneados, promocionales (discountAd) o no comerciables
+                if _is_flag_true(item.get("ban")) or _is_flag_true(item.get("baned")) or _is_flag_true(item.get("blocked")):
+                    continue
+                if item.get("isTradable") is False or _is_flag_true(item.get("discountAd")):
+                    continue
+
                 # Extraemos campos básicos con valores por defecto
                 ad_id = str(item.get("id", item.get("orderNo", "N/A")))
-                price = item.get("price", 0)
-                qty = item.get("lastQuantity", item.get("quantity", 0))
-                min_amt = item.get("minAmount", 0)
-                max_amt = item.get("maxAmount", 0)
+                price = float(item.get("price") or 0)
+                qty = float(item.get("lastQuantity", item.get("quantity", 0)) or 0)
+                min_amt = float(item.get("minAmount") or 0)
+                max_amt = float(item.get("maxAmount") or 0)
                 merchant_name = str(item.get("nickName", "N/A"))
                 merchant_id = str(item.get("userId", item.get("accountId", "N/A")))
-                
-                # Payment Methods Handling
-                payment_methods = []
+
+                # Descartar precios inválidos, liquidez/montos irrisorios (< 10 USDT) o límites invertidos
+                if price <= 0 or qty < MIN_AD_QUANTITY_USDT:
+                    continue
+                if max_amt > 0 and (max_amt / price) < MIN_AD_QUANTITY_USDT:
+                    continue
+                if max_amt > 0 and min_amt > max_amt:
+                    continue
+
+                # Payment Methods Handling + traducción de IDs numéricos
+                payment_methods: List[str] = []
                 raw_payments = item.get("payments", [])
                 if isinstance(raw_payments, list):
                     for p in raw_payments:
+                        label = ""
                         if isinstance(p, dict):
-                            payment_methods.append(str(p.get("paymentName", "")))
-                        elif isinstance(p, str):
-                            payment_methods.append(p)
-                
+                            raw_name = str(p.get("paymentName") or p.get("paymentType") or "").strip()
+                            label = map_bybit_payment(raw_name) if raw_name else ""
+                        elif p is not None:
+                            label = map_bybit_payment(str(p))
+                        if label and label not in payment_methods:
+                            payment_methods.append(label)
+
+                if not payment_methods:
+                    continue
+
                 ads.append({
                     'ad_id': ad_id,
-                    'price': float(price or 0),
-                    'quantity': float(qty or 0),
+                    'price': price,
+                    'quantity': qty,
                     'merchant_name': merchant_name,
                     'merchant_id': merchant_id,
-                    'min_limit': float(min_amt or 0),
-                    'max_limit': float(max_amt or 0),
-                    'payment_method': ", ".join(filter(None, payment_methods)) or "N/A",
+                    'min_limit': min_amt,
+                    'max_limit': max_amt,
+                    'payment_method': ", ".join(payment_methods),
                     'side': side
                 })
             except Exception:
                 continue
-        return ads
+        return _filter_price_outliers(ads)
