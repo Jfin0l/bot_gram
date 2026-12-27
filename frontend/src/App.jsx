@@ -5,6 +5,7 @@ import VolumeFlow from './components/VolumeFlow';
 import DepthWalls from './components/DepthWalls';
 import MerchantLeaderboard from './components/MerchantLeaderboard';
 import BenefitCalculator from './components/BenefitCalculator';
+import QuickHelpGuide from './components/QuickHelpGuide';
 
 const TABS = [
   { id: 'calculator', label: 'Calculadora y Posición', subtitle: '¿En qué posición sale mi anuncio y cuánto gano neto?' },
@@ -168,7 +169,9 @@ function App() {
           hidden={activeTab !== 'calculator'}
         >
           {activeTab === 'calculator' && (
-            <div className="flex flex-col gap-10">
+            <div className="flex flex-col gap-8">
+              <QuickHelpGuide />
+
               <div className="w-full">
                 <BenefitCalculator
                   strategyData={strategyData}

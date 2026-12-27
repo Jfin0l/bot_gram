@@ -54,3 +54,21 @@ body {
   inset: auto 0 0 0;
   border-block-end: 3px solid #3b82f6;
 }
+
+/* Disclosure nativo accesible (<details>/<summary>) para QuickHelpGuide */
+.fm-guide-summary {
+  list-style: none;
+}
+
+.fm-guide-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fm-guide-chevron {
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
+}
+
+.fm-guide[open] .fm-guide-chevron {
+  transform: rotate(0deg);
+}
