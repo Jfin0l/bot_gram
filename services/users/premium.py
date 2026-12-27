@@ -88,7 +88,7 @@ async def handle_callback_premium(update: Update, context: ContextTypes.DEFAULT_
                 f"✅ <b>Enlace Generado ({network_name})</b>\n\n"
                 "Usa el botón para pagar <b>5 USDT</b>.\n"
                 "• Moneda: <b>USDT</b>\n"
-                "• Red: <b>{network_name}</b>\n"
+                f"• Red: <b>{network_name}</b>\n"
                 "• El enlace expira en 60 minutos."
             )
             keyboard = [[InlineKeyboardButton(f"🔗 Pagar 5 USDT ({network_name})", url=payment_url)]]

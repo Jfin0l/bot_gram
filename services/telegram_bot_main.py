@@ -167,9 +167,12 @@ def main():
     app.add_handler(CallbackQueryHandler(cb_cso_switch, pattern="^cso_"))
     app.add_handler(CallbackQueryHandler(cb_menu_router, pattern="^menu_"))
     app.add_handler(CallbackQueryHandler(cb_run_command, pattern="^run_"))
-    app.add_handler(CallbackQueryHandler(handle_callback_premium, pattern="^[p|d]_"))
+    app.add_handler(CallbackQueryHandler(handle_callback_premium, pattern="^(?:p|d)_"))
     app.add_handler(CallbackQueryHandler(cb_exchange, pattern="^ex_"))
     app.add_handler(CallbackQueryHandler(cb_currency, pattern="^curr_"))
+
+    # Soporte para enlaces directos /stop_auto_<id> generados en /my_autos
+    app.add_handler(MessageHandler(filters.Regex(r"^/stop_auto_\d+"), cmd_stop_auto))
     
     # Manejar botones de texto del teclado persistente
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_quick_menu))

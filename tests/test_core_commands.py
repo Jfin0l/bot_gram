@@ -396,3 +396,94 @@ def test_analyze_strategy_windows_synthetic_and_empty_db(tmp_path):
     assert "Bancolombia S.A" in rendered
 
 
+def test_spread_menu_and_interactive_semana_callback(monkeypatch):
+    """Regresión Sprint 6: botón interactivo de /spread semana ejecuta heatmap semanal y preserva Refrescar."""
+    from types import SimpleNamespace
+    import core.ram_window as ram_window_mod
+    from core.ram_window import RamWindow
+    from core import db as core_db, user_db as core_user_db
+    from services.telegram.handlers import commands as cmd_mod
+
+    class _FakeBot:
+        def __init__(self):
+            self.sent = []
+
+        async def send_message(self, chat_id, text, **kwargs):
+            self.sent.append({"chat_id": chat_id, "text": text, "kwargs": kwargs})
+
+    class _FakeQuery:
+        def __init__(self, data):
+            self.data = data
+            self.answered = False
+            self.edited = []
+
+        async def answer(self, *args, **kwargs):
+            self.answered = True
+
+        async def edit_message_text(self, text=None, **kwargs):
+            self.edited.append({"text": text, "kwargs": kwargs})
+
+    # 1. Verificar que menu_spread emite run_spread_semana (no run_spread_semanal)
+    q_menu = _FakeQuery("menu_spread")
+    upd_menu = SimpleNamespace(
+        callback_query=q_menu,
+        effective_chat=SimpleNamespace(id=12345),
+        effective_user=SimpleNamespace(id=12345),
+        message=None,
+    )
+    asyncio.run(cmd_mod.cb_menu_router(upd_menu, SimpleNamespace(args=[], bot=_FakeBot())))
+    assert q_menu.answered is True
+    callbacks = [btn.callback_data for row in q_menu.edited[0]["kwargs"]["reply_markup"].inline_keyboard for btn in row]
+    assert "run_spread_semana" in callbacks
+    assert "run_spread_semanal" not in callbacks
+
+    # 2. Verificar ejecución interactiva tanto con run_spread_semana como con legacy run_spread_semanal
+    ads = []
+    for i in range(6):
+        ads.append({"price": 4000.0 + i * 2, "quantity": 5000.0, "merchant_name": f"b{i}", "side": "buy", "payment_method": "Bancolombia", "id": f"b{i}"})
+        ads.append({"price": 3950.0 - i * 2, "quantity": 5000.0, "merchant_name": f"s{i}", "side": "sell", "payment_method": "Bancolombia", "id": f"s{i}"})
+
+    rw = RamWindow(window_seconds=3600)
+    rw.append_snapshot("BINANCE_USDT-COP", ads, timestamp=datetime.now(timezone.utc))
+    monkeypatch.setattr(ram_window_mod, "_GLOBAL_WINDOW", rw)
+    monkeypatch.setattr("services.users.manager.check_daily_limits", lambda uid: (True, "VIP"))
+    monkeypatch.setattr("services.users.manager.log_usage", lambda *a, **k: None)
+    monkeypatch.setattr(core_user_db, "get_user_currency", lambda uid: "COP")
+    monkeypatch.setattr(core_user_db, "get_user_exchange", lambda uid: "binance")
+    monkeypatch.setattr("services.analytics.spread.get_user_operational_cost", lambda uid: 0.0)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    monkeypatch.setattr(
+        core_db,
+        "fetch_spread_analysis",
+        lambda pair, hours=24: [{"timestamp": now_iso, "value": 1.35, "cost": 4000.0, "revenue": 3946.0}],
+    )
+
+    for cb_data in ("run_spread_semana", "run_spread_semanal"):
+        bot = _FakeBot()
+        q = _FakeQuery(cb_data)
+        upd = SimpleNamespace(
+            callback_query=q,
+            effective_chat=SimpleNamespace(id=12345),
+            effective_user=SimpleNamespace(id=12345),
+            message=None,
+        )
+        asyncio.run(cmd_mod.cb_run_command(upd, SimpleNamespace(args=[], bot=bot, application=None)))
+        assert q.answered is True
+        final_msg = bot.sent[-1]
+        assert "MAPA DE SPREAD SEMANA" in final_msg["text"]
+        assert "No hay suficientes anuncios activos con el método" not in final_msg["text"]
+        assert final_msg["kwargs"]["reply_markup"].inline_keyboard[0][0].callback_data == cb_data
+
+    # 3. Verificar /start y /help v5.0
+    bot_v5 = _FakeBot()
+    upd_v5 = SimpleNamespace(callback_query=None, effective_chat=SimpleNamespace(id=99999), effective_user=SimpleNamespace(id=99999), message=None)
+    asyncio.run(cmd_mod.cmd_start(upd_v5, SimpleNamespace(args=[], bot=bot_v5)))
+    assert any("FASTMONEY TERMINAL v5.0" in m["text"] for m in bot_v5.sent)
+
+    bot_v5.sent.clear()
+    asyncio.run(cmd_mod.cmd_help(upd_v5, SimpleNamespace(args=[], bot=bot_v5)))
+    assert "v5.0" in bot_v5.sent[0]["text"]
+    assert "OPERATIVA DIARIA" in bot_v5.sent[0]["text"]
+    assert "ANÁLISIS AVANZADO" in bot_v5.sent[0]["text"]
+
+

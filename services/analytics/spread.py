@@ -226,8 +226,9 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
     # ===========================================
     # NUEVOS CASOS: dia / semana (Heatmap)
     # ===========================================
-    if token in ('dia', 'semana'):
-        hours = 24 if token == 'dia' else 168
+    if token in ('dia', 'semana', 'semanal'):
+        period_name = 'dia' if token == 'dia' else 'semana'
+        hours = 24 if period_name == 'dia' else 168
         # Intentar con la nueva tabla detallada
         metrics = core_db.fetch_spread_analysis(pair, hours=hours)
         
@@ -236,7 +237,7 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             metrics = core_db.fetch_metrics_history(
                 pair, 'avg_spread_top50', since_hours=hours)
         
-        return _format_heat_map(pair, metrics, token, user_cost_pct=user_cost_pct)
+        return _format_heat_map(pair, metrics, period_name, user_cost_pct=user_cost_pct, user_id=user_id)
 
     # ===========================================
     # NUEVO CASO: Filtro por Banco / Método Pago
@@ -607,36 +608,36 @@ def handle_spread(args: List[str], pair: str = 'USDT-COP', user_id: str = None) 
             recommendation = "Fuerte rotación de anuncios observada."
 
         # PASO 5: Construir mensaje
-            lines = [
-                f"📊 <b>ANÁLISIS DE VIABILIDAD</b>",
-                f"• Umbral: <b>>{threshold}%</b> | Rango: {spread_min:.2f}% – {spread_max:.2f}%",
-                f"• Bloque analizado: <b>Posiciones {first_pos} – {last_pos}</b>",
-                f"• Total posiciones en rango: {len(positions_in_range)}",
-                "",
-                f"📈 <b>Volumen histórico (última hora)</b>",
-                f"• Snapshots analizados: {snapshot_count}",
-                f"• Volumen promedio por snapshot: <b>{format_vol(avg_vol_per_snapshot)} USDT</b>",
-                f"• Volumen mínimo: {format_vol(min_vol)} USDT",
-                f"• Volumen máximo: {format_vol(max_vol)} USDT",
-                f"• <b>Volumen estimado por hora: {format_vol(estimated_hourly_volume)} USDT</b>",
-                "",
-                f"🔄 <b>Rotación: {rotation}</b>",
-                f"• {recommendation}",
-                "",
-            ]
+        lines = [
+            f"📊 <b>ANÁLISIS DE VIABILIDAD</b>",
+            f"• Umbral: <b>>{threshold}%</b> | Rango: {spread_min:.2f}% – {spread_max:.2f}%",
+            f"• Bloque analizado: <b>Posiciones {first_pos} – {last_pos}</b>",
+            f"• Total posiciones en rango: {len(positions_in_range)}",
+            "",
+            f"📈 <b>Volumen histórico (última hora)</b>",
+            f"• Snapshots analizados: {snapshot_count}",
+            f"• Volumen promedio por snapshot: <b>{format_vol(avg_vol_per_snapshot)} USDT</b>",
+            f"• Volumen mínimo: {format_vol(min_vol)} USDT",
+            f"• Volumen máximo: {format_vol(max_vol)} USDT",
+            f"• <b>Volumen estimado por hora: {format_vol(estimated_hourly_volume)} USDT</b>",
+            "",
+            f"🔄 <b>Rotación: {rotation}</b>",
+            f"• {recommendation}",
+            "",
+        ]
 
-            # v4.5 Survival Analysis para viabilidad (basado en posiciones encontradas)
-            if user_cost_pct > 0:
-                avg_viability_spread = mean([p['spread'] for p in positions_in_range])
-                net_viability_spread = avg_viability_spread - user_cost_pct
-                status = "🟩 RENTABLE" if net_viability_spread > 0 else "🟥 PÉRDIDA"
-                lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Neto):</b>")
-                lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
-                lines.append(f"• <b>Spread Neto: {net_viability_spread:.2f}%</b> ({status})")
-                lines.append(f"<i>Fórmula: (Bruto {avg_viability_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
-                lines.append("")
+        # v4.5 Survival Analysis para viabilidad (basado en posiciones encontradas)
+        if user_cost_pct > 0:
+            avg_viability_spread = mean([p['spread'] for p in positions_in_range])
+            net_viability_spread = avg_viability_spread - user_cost_pct
+            status = "🟩 RENTABLE" if net_viability_spread > 0 else "🟥 PÉRDIDA"
+            lines.append(f"🚢 <b>SURVIVAL ANALYSIS (Neto):</b>")
+            lines.append(f"• Costo Operativo: {user_cost_pct:.2f}%")
+            lines.append(f"• <b>Spread Neto: {net_viability_spread:.2f}%</b> ({status})")
+            lines.append(f"<i>Fórmula: (Bruto {avg_viability_spread:.2f}%) - (Costos {user_cost_pct:.2f}%)</i>")
+            lines.append("")
 
-            lines.append("💡 <b>Posiciones en el bloque:</b>")
+        lines.append("💡 <b>Posiciones en el bloque:</b>")
 
         # Mostrar primeras 5 posiciones del bloque
         for idx, p in enumerate(positions_in_range[:5], 1):

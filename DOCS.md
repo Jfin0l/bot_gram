@@ -136,3 +136,47 @@ Expone herramientas para agentes autónomos:
 1. Añadir el par y moneda en `core/app_config.py`.
 2. (Opcional) Añadir la bandera ISO en `core/notifier.py`.
 3. Verificar con `pytest -q` antes de desplegar.
+
+---
+
+## 5. Inventario y Guía Completa de Comandos del Bot (v5.0)
+
+> **Overrides multi-exchange / multi-fiat:** Todos los comandos analíticos respetan el exchange y moneda guardados en `/config`, pero aceptan overrides en línea (ej. `/spread bybit ves`, `/volume binance flow`).
+
+### 5.1 Operativa Diaria
+| Comando | Variaciones / Argumentos | Descripción |
+| :--- | :--- | :--- |
+| `/start` | — | Abre el **Dashboard P2P v5.0** interactivo y teclado rápido inferior (`📊 Dashboard P2P`, `⚡ Spread Rápido`, `🌊 Real Flow (1h)`, `👤 Mi Perfil`). |
+| `/help` | — | Muestra el centro de ayuda v5.0 (Operativa Diaria vs. Análisis Avanzado). |
+| `/TASA` | `/TASA [binance\|bybit]` | Tasas oficiales por **Mediana Profunda** y remesas referenciales. |
+| `/COP`, `/VES`, `/CLP`, `/ARS` | `/[FIAT] [binance\|bybit]` | Resumen rápido de mercado por moneda fiat. |
+| `/ARBITRAJE` | `/ARBITRAJE [binance\|bybit]` | Eficiencia del corredor cross-border `COP/VES`. |
+| `/spread` | Sin args / `N` / `N-M` / `X%` / `X-Y%` / `>X` / `dia` / `semana` (`semanal`) / `[banco]` | Menú interactivo, spread por posición/rango, viabilidad, heatmaps 24h/7d y filtrado bancario con Survival Analysis neto. |
+| `/config` (`/moneda`) | `/config` / `/config cost <valor>` | Selector de Exchange/Fiat y configuración de costo operativo (%). |
+
+### 5.2 Análisis Avanzado
+| Comando | Variaciones / Argumentos | Descripción |
+| :--- | :--- | :--- |
+| `/volume` | `/volume` / `/volume flow` | Liquidez expuesta, dominancia Top 5 y Real Flow Rotation (1h). |
+| `/depth` | `/depth [banco]` / `/depth muro` | Simulación de slippage por ticket y muros de liquidez con fingerprinting. |
+| `/volatilidad` | `/volatilidad [exchange] [fiat]` | Coeficiente de variación, estado térmico e historial 6h. |
+| `/market` | `/market [exchange] [fiat]` | Market Pressure Index (MPI) y penalización por spoofing. |
+| `/merchant` | `top` / `buy` / `sell` / `auto` (`bots`) / `liquid` (`grandes`) / `stable` (`estables`) / `rapidos` / `search <txt>` / `@usuario` | Rankings, modelo de probabilidad de automatización y perfiles forenses. |
+| `/BUCKETS` | `/BUCKETS [par] [n]` | Últimos `n` buckets agregados de 10 minutos. |
+| `/ia` | `/ia <pregunta>` | Analista P2P asistido por Google Gemini (opcional vía `AI_ENABLED`). |
+
+### 5.3 Automatización, Cuenta, Legal y Administración
+| Comando | Variaciones / Argumentos | Descripción |
+| :--- | :--- | :--- |
+| `/auto` | `/auto [cmd] [opc] [min]` / `/auto spread > <umbral> [min]` | Reportes periódicos (`tasa`, `spread`, `volume`, `depth`, `volatilidad`, `merchant`) y alertas condicionales por spread neto. |
+| `/my_autos` | — | Lista tareas periódicas y alertas condicionales activas. |
+| `/stop_auto` | `/stop_auto <ID>` / `/stop_auto_<ID>` | Elimina una automatización activa. |
+| `/planes`, `/donar`, `/disclaimer` | — | Información de planes, donaciones TTPay y descargo legal. |
+| `/auto_on`, `/auto_off` | `/auto_on [segundos]` | *(Admin `OWNER_ID`)* Activa/desactiva envíos globales de `/TASA` a `CHAT_ID`. |
+| `/cso`, `/user`, `/announce`, `/ban`, `/unban`, `/tier`, `/exc`, `/purge_autos` | — | *(Admin `OWNER_ID`)* Consola CSO, difusión, moderación, tiers, VIP y purga de tareas. |
+
+### 5.4 Callbacks Interactivos (`CallbackQueryHandler`)
+- `^config_main$` (`cmd_config`), `^ex_` (`cb_exchange`), `^curr_` (`cb_currency`)
+- `^menu_` (`cb_menu_router`: `menu_start`, `menu_spread`, `menu_spread_thresholds`, `menu_spread_help`, `menu_volume`, `menu_fiat`, `menu_depth`, `menu_merchant`, `menu_market`, `menu_help`)
+- `^run_` (`cb_run_command`: `run_spread`, `run_spread_dia`, `run_spread_semana`, `run_spread_>0.5..2.0`, `run_volume`, `run_volume_flow`, `run_depth`, `run_depth_muro`, `run_merchant_auto`, `run_merchant_liquid`, `run_cop`, `run_ves`, `run_clp`, `run_ars`, `run_tasa`, `run_market`)
+- `^cso_` (`cb_cso_switch`, restringido a `OWNER_ID`), `^(?:p|d)_` (`handle_callback_premium`)

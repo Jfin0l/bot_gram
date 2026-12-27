@@ -66,12 +66,15 @@ for _noisy_logger in ("httpx", "httpcore", "telegram", "telegram.ext", "apschedu
 # ==============================
 
 async def cmd_start(update, context):
-    """Comando /start — Menú Principal Interactivo de la Terminal."""
+    """Comando /start — Menú Principal Interactivo de la Terminal v5.0."""
     texto = (
-        "👋 <b>BIENVENIDOS A FASTMONEY TERMINAL v4.5</b>\n\n"
-        "Terminal analítica de alta frecuencia para mercados P2P.\n"
-        "<i>Optimiza tu arbitraje con datos de microestructura en tiempo real.</i>\n\n"
-        "Selecciona un área para comenzar a explorar la inteligencia de mercado:"
+        "👋 <b>BIENVENIDO A FASTMONEY TERMINAL v5.0</b>\n\n"
+        "Terminal de inteligencia P2P multi-exchange (<b>Binance &amp; Bybit</b>).\n"
+        "<i>Decisiones de arbitraje respaldadas por microestructura en tiempo real, "
+        "Survival Spread neto y alertas inteligentes.</i>\n\n"
+        "⚡ <b>Operativa Diaria:</b> Spreads, Tasas Fiat, Arbitraje y Alertas.\n"
+        "🔬 <b>Análisis Avanzado:</b> Real Flow, Muros, Merchants, MPI e IA.\n\n"
+        "Selecciona un módulo en el panel o escribe <code>/help</code> para ver todos los comandos:"
     )
     
     keyboard = [
@@ -155,37 +158,38 @@ async def cmd_disclaimer(update, context):
 
 
 async def cmd_help(update, context):
-    """Comando /help — Documentación detallada."""
+    """Comando /help — Documentación detallada v5.0 (Operativa Diaria vs. Análisis Avanzado)."""
     texto = (
-        "📚 <b>CENTRO DE AYUDA - FASTMONEY TERMINAL</b>\n\n"
-        "🛠 <b>HERRAMIENTAS DE MERCADO</b>\n"
-        "• <code>/TASA</code>: Tasas oficiales basadas en Mediana Profunda.\n"
-        "• <code>/COP</code> / <code>/VES</code> / <code>/CLP</code>: Resumen rápido por moneda.\n"
-        "• <code>/ARBITRAJE</code>: Análisis comparativo de corredores.\n"
-        "• <code>/volatilidad</code>: Análisis de fluctuación y riesgo estadístico.\n"
-        "• <code>/volume</code>: Dominancia de participantes y rotación de liquidez.\n"
-        "• <code>/depth</code>: Análisis de slippage global por montos configurados.\n"
-        "• <code>/depth muro</code>: Localización de muros de liquidez.\n"
-        "• <code>/market</code>: Market Pressure Index (Microestructura).\n\n"
-        "📉 <b>ANÁLISIS DE SPREAD</b>\n"
-        "• <code>/spread</code>: Promedio del Top actual.\n"
-        "• <code>/spread dia</code>: Mapa de calor de las últimas 24h.\n"
-        "• <code>/spread semana</code>: Análisis histórico de 7 días.\n"
-        "• <code>/spread [banco]</code>: Filtrado por método de pago.\n\n"
-        "👤 <b>PARTICIPANT ANALYTICS</b>\n"
-        "• <code>/merchant @user</code>: Perfil con Modelo de Probabilidad de Automatización.\n"
-        "• <code>/merchant auto</code>: Ranking por probabilidad de automatización.\n"
-        "• <code>/merchant liquid</code>: Participantes con mayor provisión de liquidez.\n"
-        "• <code>/merchant stable</code>: Análisis de persistencia de spread.\n\n"
-        "⚖️ <b>LEGAL</b>\n"
-        "• <code>/disclaimer</code>: Descargo de responsabilidad legal.\n\n"
-        "⚙️ <b>CONFIGURACIÓN</b>\n"
-        "• <code>/config</code>: Selector de Mercado y Moneda.\n\n"
-        "⏰ <b>AUTOMATIZACIÓN (PREMIUM)</b>\n"
-        "• <code>/auto [cmd] [min]</code>: Agenda reportes periódicos.\n"
-        "• <code>/my_autos</code>: Gestión de alertas activas.\n\n"
-        "🔬 <b>METODOLOGÍA</b>\n"
-        "Los análisis se basan en la <b>Mediana Profunda</b> para mitigar el impacto de anomalías en el mercado."
+        "📚 <b>CENTRO DE AYUDA — FASTMONEY TERMINAL v5.0</b>\n\n"
+        "⚡ <b>OPERATIVA DIARIA</b>\n"
+        "• <code>/start</code> — Dashboard P2P interactivo y teclado rápido.\n"
+        "• <code>/TASA [exchange]</code> — Tasas oficiales (Mediana Profunda).\n"
+        "• <code>/COP</code> | <code>/VES</code> | <code>/CLP</code> | <code>/ARS</code> — Resumen rápido por fiat.\n"
+        "• <code>/ARBITRAJE [exchange]</code> — Eficiencia del corredor COP/VES.\n"
+        "• <code>/spread</code> — Menú interactivo de spread (Top 5, 24h, 7d, umbrales).\n"
+        "• <code>/spread N</code> | <code>N-M</code> | <code>X%</code> | <code>X-Y%</code> | <code>&gt;X</code> — Posición, rango o viabilidad.\n"
+        "• <code>/spread dia</code> | <code>/spread semana</code> — Mapas de calor 24h y 7d.\n"
+        "• <code>/spread [banco]</code> — Spread filtrado por método de pago.\n"
+        "• <code>/config</code> | <code>/moneda</code> — Selector de Exchange (Binance/Bybit) y Fiat.\n"
+        "• <code>/config cost &lt;valor&gt;</code> — Costo operativo (%) para Survival Spread neto.\n\n"
+        "🔬 <b>ANÁLISIS AVANZADO</b>\n"
+        "• <code>/volume</code> | <code>/volume flow</code> — Liquidez expuesta vs. Real Flow (1h).\n"
+        "• <code>/depth [banco]</code> | <code>/depth muro</code> — Slippage por ticket y muros de liquidez.\n"
+        "• <code>/volatilidad</code> — Coeficiente de variación y estado térmico.\n"
+        "• <code>/market</code> — Market Pressure Index (MPI) y detección de spoofing.\n"
+        "• <code>/merchant @user</code> | <code>top</code> | <code>buy</code> | <code>sell</code> — Perfil y rankings.\n"
+        "• <code>/merchant auto</code> | <code>liquid</code> | <code>stable</code> | <code>search &lt;txt&gt;</code> — Intel forense.\n"
+        "• <code>/BUCKETS [par] [n]</code> — Últimos buckets agregados de 10 min.\n"
+        "• <code>/ia &lt;pregunta&gt;</code> — Analista P2P asistido por Google Gemini (opcional).\n\n"
+        "⏰ <b>AUTOMATIZACIÓN &amp; ALERTAS</b>\n"
+        "• <code>/auto [cmd] [opciones] [min]</code> — Reportes periódicos automáticos.\n"
+        "• <code>/auto spread &gt; [umbral] [min]</code> — Alerta condicional de spread neto.\n"
+        "• <code>/my_autos</code> | <code>/stop_auto [ID]</code> — Ver y cancelar alertas activas.\n\n"
+        "💎 <b>CUENTA &amp; LEGAL</b>\n"
+        "• <code>/planes</code> | <code>/donar</code> — Planes y apoyo al proyecto.\n"
+        "• <code>/disclaimer</code> — Descargo de responsabilidad legal.\n\n"
+        "💡 <i>Todos los comandos analíticos aceptan override opcional de exchange y fiat "
+        "(ej. <code>/spread bybit ves</code>).</i>"
     )
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -410,6 +414,7 @@ async def cmd_config(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message:
         await update.message.reply_text(msg, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
     else:
+        await update.callback_query.answer()
         await update.callback_query.edit_message_text(msg, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
 
 
@@ -685,6 +690,9 @@ async def cmd_announce(update, context):
 async def cb_cso_switch(update, context):
     """Maneja el cambio de vista en el reporte CSO vía botones."""
     query = update.callback_query
+    if str(update.effective_chat.id) != str(OWNER_ID):
+        await query.answer("⚠️ Acceso restringido al administrador.", show_alert=True)
+        return
     await query.answer()
     
     mode = query.data.replace("cso_", "")
@@ -731,7 +739,7 @@ async def cb_menu_router(update, context):
         keyboard = [
             [InlineKeyboardButton("📊 Spread General (Top 5)", callback_data="run_spread")],
             [InlineKeyboardButton("🕒 Historial 24h (Heatmap)", callback_data="run_spread_dia")],
-            [InlineKeyboardButton("📅 Comparativa Semanal", callback_data="run_spread_semanal")],
+            [InlineKeyboardButton("📅 Comparativa Semanal", callback_data="run_spread_semana")],
             [InlineKeyboardButton("⚖️ Ver por Umbral", callback_data="menu_spread_thresholds")],
             [InlineKeyboardButton("❓ Ayuda de Filtros", callback_data="menu_spread_help")],
             [InlineKeyboardButton("🔙 Volver al Inicio", callback_data="menu_start")]
@@ -744,7 +752,7 @@ async def cb_menu_router(update, context):
             "<b>🔍 CÓMO FILTRAR POR MÉTODO DE PAGO</b>\n\n"
             "Para un análisis profundo por banco, escribe el comando seguido del nombre (sin espacios):\n\n"
             "• <code>/spread banesco</code>\n"
-            "• <code>/spread mercantiv</code>\n"
+            "• <code>/spread mercantil</code>\n"
             "• <code>/spread daviplata</code>\n\n"
             "<i>Nota: Funciona con cualquier banco disponible en el mercado configurado.</i>"
         )
@@ -809,14 +817,20 @@ async def cb_menu_router(update, context):
 
     # 6. Volver al Inicio
     elif action == "start":
-        # Llamamos directo al texto de inicio (duplicado por simplicidad en el router)
-        texto = "👋 <b>MENÚ PRINCIPAL INTERACTIVO</b>\n\nSelecciona un área para explorar:"
+        texto = (
+            "👋 <b>FASTMONEY TERMINAL v5.0 — DASHBOARD P2P</b>\n\n"
+            "⚡ <b>Operativa Diaria:</b> Spreads, Tasas Fiat y Configuración.\n"
+            "🔬 <b>Análisis Avanzado:</b> Volumen, Muros, Merchants y Microestructura.\n\n"
+            "Selecciona un área para explorar:"
+        )
         keyboard = [
-            [InlineKeyboardButton("📊 Spreads", callback_data="menu_spread"), InlineKeyboardButton("💼 Tasas", callback_data="menu_fiat")],
-            [InlineKeyboardButton("📈 Volumen", callback_data="menu_volume"), InlineKeyboardButton("🧱 Profundidad", callback_data="menu_depth")],
-            [InlineKeyboardButton("👤 Merchants", callback_data="menu_merchant"), InlineKeyboardButton("❓ Ayuda", callback_data="menu_help")],
-            [InlineKeyboardButton("⚙️ Configuración", callback_data="config_main")]
+            [InlineKeyboardButton("📊 Spreads & Bancos", callback_data="menu_spread"), InlineKeyboardButton("💼 Tasas & Fiat", callback_data="menu_fiat")],
+            [InlineKeyboardButton("📈 Volumen & Flujo", callback_data="menu_volume"), InlineKeyboardButton("🧱 Profundidad/Muros", callback_data="menu_depth")],
+            [InlineKeyboardButton("👤 Intel de Merchants", callback_data="menu_merchant"), InlineKeyboardButton("🧪 Microestructura", callback_data="menu_market")],
+            [InlineKeyboardButton("⚙️ Configurar Bot", callback_data="config_main"), InlineKeyboardButton("❓ Ayuda / Help", callback_data="menu_help")]
         ]
+        if str(update.effective_chat.id) == str(OWNER_ID):
+            keyboard.append([InlineKeyboardButton("👑 Consola Estratégica CSO", callback_data="cso_resumen")])
         await query.edit_message_text(text=texto, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(keyboard))
 
     # 5. Ayuda / Help
@@ -1132,7 +1146,7 @@ async def _wrap_analytics(update, context, func):
         user_ex = get_user_exchange(chat_id).upper()
         
         # Parsing manual overrides (e.g. /spread bybit ves o /volume binance flow)
-        reserved = ("DIA", "TOP", "BUY", "SELL", "BOTS", "AUTO", "LIQUID", "STABLE", "MARKET", "FLOW", "MURO")
+        reserved = ("DIA", "TOP", "BUY", "SELL", "BOTS", "AUTO", "LIQUID", "STABLE", "MARKET", "FLOW", "MURO", "SEMANA", "SEMANAL")
         new_args = []
         for a in args:
             up_a = a.upper()
@@ -1154,7 +1168,15 @@ async def _wrap_analytics(update, context, func):
         user_id_str = str(chat_id)
         txt = func(args, pair, user_id=user_id_str)
         
-        btn_action = f"run_{cmd_name}" if cmd_name else "menu_start"
+        cb_query = getattr(update, "callback_query", None)
+        if cb_query and getattr(cb_query, "data", None) and cb_query.data.startswith("run_"):
+            btn_action = cb_query.data
+        elif cmd_name:
+            btn_action = f"run_{cmd_name}"
+            if args and len(args) == 1 and len(f"run_{cmd_name}_{args[0].lower()}") <= 64:
+                btn_action = f"run_{cmd_name}_{args[0].lower()}"
+        else:
+            btn_action = "menu_start"
         keyboard = [[InlineKeyboardButton("🔄 Refrescar", callback_data=btn_action)]]
         
         await context.bot.send_message(
