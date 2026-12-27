@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import logging
+import os
 import threading
 import time
 from typing import Optional
@@ -8,6 +9,25 @@ from core.app_config import CONFIG
 from core import ram_window, aggregator
 
 logger = logging.getLogger(__name__)
+
+
+def get_internal_pulse_headers() -> dict:
+    """Construye la cabecera X-API-Key para el pulso interno Worker -> API.
+
+    Prioriza API_KEY (configurada en .env) y usa INTERNAL_API_KEY como fallback.
+    """
+    key = (
+        os.getenv("API_KEY")
+        or os.getenv("INTERNAL_API_KEY")
+        or "fastmoney_dashboard_v3"
+    ).strip()
+    return {"X-API-Key": key}
+
+
+def get_internal_pulse_url() -> str:
+    """Retorna la URL local del endpoint interno de pulso respetando API_PORT."""
+    port = (os.getenv("API_PORT") or "8000").strip()
+    return f"http://127.0.0.1:{port}/api/v3/pulse/internal"
 
 
 _ingest_thread: Optional[threading.Thread] = None
@@ -138,20 +158,22 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
             except Exception as e:
                 logger.warning(f"Error calculando muros/profundidad en worker: {e}")
 
-            # Obtener Top Merchants para el Dashboard (Fallback)
+            # Obtener Top Merchants para el Dashboard (Fallback) vía pool WAL de core/db.py
             merchants = []
             try:
                 import sqlite3
-                from core.db import DB_PATH
-                conn = sqlite3.connect(DB_PATH, timeout=5)
+                conn = db.get_db_connection()
                 conn.row_factory = sqlite3.Row
                 cur = conn.cursor()
-                cur.execute(
-                    "SELECT nickname, automation_score, classification FROM merchant_registry "
-                    "ORDER BY last_seen DESC LIMIT 5"
-                )
-                merchants = [dict(r) for r in cur.fetchall()]
-                conn.close()
+                try:
+                    cur.execute(
+                        "SELECT nickname, automation_score, classification FROM merchant_registry "
+                        "ORDER BY last_seen DESC LIMIT 5"
+                    )
+                    merchants = [dict(r) for r in cur.fetchall()]
+                finally:
+                    cur.close()
+                    conn.row_factory = None
             except Exception:
                 pass
 
@@ -179,8 +201,12 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
             }
 
             
-            key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
-            requests.post("http://127.0.0.1:8000/api/v3/pulse/internal", json=summary, headers={"X-API-KEY": key}, timeout=2)
+            requests.post(
+                get_internal_pulse_url(),
+                json=summary,
+                headers=get_internal_pulse_headers(),
+                timeout=2,
+            )
         except Exception as e:
             # Ignoramos si api_gram está desconectado
             pass

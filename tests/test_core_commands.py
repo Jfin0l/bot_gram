@@ -607,3 +607,63 @@ def test_ai_prompt_enforces_binance_fees_and_rotation_priority(monkeypatch):
     assert "mantenimiento" in answer.lower()
 
 
+def test_worker_internal_pulse_authenticates_with_api_key(monkeypatch):
+    """Verifica que el pulso interno del worker hacia /api/v3/pulse/internal funciona con API_KEY activa."""
+    from fastapi.testclient import TestClient
+    from api.main import create_app
+    from api.middleware import reset_rate_limits
+    from scripts.run_worker import get_internal_pulse_headers
+
+    monkeypatch.setenv("API_KEY", "live-beta-secret-999")
+    monkeypatch.delenv("INTERNAL_API_KEY", raising=False)
+    reset_rate_limits()
+
+    # 1. El helper del worker debe enviar X-API-Key tomada de API_KEY
+    worker_headers = get_internal_pulse_headers()
+    assert worker_headers == {"X-API-Key": "live-beta-secret-999"}
+
+    app = create_app()
+    client = TestClient(app)
+
+    payload = {
+        "status": "pulse_ok",
+        "type": "market_update",
+        "pair": "USDT-COP",
+        "exchange": "BINANCE",
+        "mpi": {"score": 52, "state": "COMPETITIVO"},
+        "flow": {"total_rotated": {"buy": 12000, "sell": 9500}, "delta_surplus": 2500},
+        "buy_depth": [{"price": 4020.0, "volume": 5000.0, "merchant": "M1", "id": "b1"}],
+        "market_depth": [{"price": 3970.0, "volume": 5000.0, "merchant": "M2", "id": "s1"}],
+        "walls": [],
+        "merchants": [],
+    }
+
+    # 2. Push autenticado con X-API-Key (incluso simulando IP externa) debe triunfar
+    r_push = client.post(
+        "/api/v3/pulse/internal",
+        json=payload,
+        headers={**worker_headers, "X-Forwarded-For": "203.0.113.55"},
+    )
+    assert r_push.status_code == 200
+    assert r_push.json()["status"] == "ok"
+
+    # 3. Tráfico externo sin X-API-Key sigue bloqueado (401)
+    r_unauth = client.post(
+        "/api/v3/pulse/internal",
+        json=payload,
+        headers={"X-Forwarded-For": "203.0.113.55"},
+    )
+    assert r_unauth.status_code == 401
+
+    # 4. Verificar que /api/v3/pulse refleja el estado empujado por el worker
+    r_get = client.get(
+        "/api/v3/pulse?pair=USDT-COP&exchange=BINANCE",
+        headers={"X-API-Key": "live-beta-secret-999"},
+    )
+    assert r_get.status_code == 200
+    body = r_get.json()
+    assert body["mpi"]["score"] == 52
+    assert len(body["buy_depth"]) == 1
+    assert len(body["market_depth"]) == 1
+
+

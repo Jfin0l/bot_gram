@@ -72,6 +72,17 @@ def _extract_client_ip(scope) -> str:
     return "unknown"
 
 
+def _is_direct_loopback(scope) -> bool:
+    """Retorna True solo para tráfico directo desde 127.0.0.1/::1 sin X-Forwarded-For."""
+    headers = dict(scope.get("headers", []))
+    if headers.get(b"x-forwarded-for", b"").strip():
+        return False
+    client = scope.get("client")
+    if not client or not client[0]:
+        return False
+    return str(client[0]) in ("127.0.0.1", "::1", "localhost")
+
+
 def _is_public_path(path: str) -> bool:
     """Determina si una ruta está exenta de autenticación por API Key."""
     if path == "/health" or path == "/webhook-ttpay":
@@ -111,15 +122,24 @@ class APIKeyMiddleware:
             qs = parse_qs(scope.get("query_string", b"").decode("utf-8", errors="ignore"))
             api_key = (qs.get("api_key", [""])[0] or "").strip()
 
-        internal_key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3").strip()
-        is_internal_push = (
-            path == "/api/v3/pulse/internal"
-            and bool(internal_key)
-            and bool(api_key)
-            and hmac.compare_digest(api_key, internal_key)
+        valid_keys = get_allowed_api_keys()
+        is_local_internal_pulse = (
+            scope_type == "http"
+            and path == "/api/v3/pulse/internal"
+            and _is_direct_loopback(scope)
+        )
+        is_authenticated_internal_push = (
+            scope_type == "http"
+            and path == "/api/v3/pulse/internal"
+            and _is_valid_api_key(api_key, valid_keys)
         )
 
-        if scope_type == "http" and not is_internal_push:
+        # Permitir tráfico loopback directo en /api/v3/pulse/internal sin bloquear ni limitar al worker local
+        if is_local_internal_pulse or is_authenticated_internal_push:
+            await self.app(scope, receive, send)
+            return
+
+        if scope_type == "http":
             client_ip = _extract_client_ip(scope)
             limit = _get_rate_limit_per_min()
             now = time.time()
@@ -139,7 +159,6 @@ class APIKeyMiddleware:
                 retry_after = max(1, int(bucket["reset"] - now))
                 return await self._rate_limited_response(send, limit, retry_after)
 
-        valid_keys = get_allowed_api_keys()
         if not _is_valid_api_key(api_key, valid_keys):
             if scope_type == "websocket":
                 await send({"type": "websocket.close", "code": 1008})

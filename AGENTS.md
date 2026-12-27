@@ -9,6 +9,7 @@
 - **Pares Compuestos:** Respetar siempre el formato `EXCHANGE_ASSET-FIAT` (ej. `BINANCE_USDT-COP`, `BYBIT_USDT-VES`). No hardcodear monedas fuera de `core/app_config.py`.
 - **Agnosticismo de Frontend:** El frontend (`frontend/`) solo consume datos de `api/`. No duplicar lógica de cálculo financiero o de microestructura en React.
 - **Sin cambios silenciosos:** No instalar nuevas dependencias ni actualizar versiones mayores sin aprobación explícita.
+- **Sincronización Multi-Computador (Linux + Windows):** El usuario alterna entre dos equipos. Al iniciar cualquier sesión de trabajo, verificar siempre `git status` y ejecutar `git pull origin master` (si el árbol está limpio) antes de modificar archivos para evitar trabajar sobre una rama desfasada respecto a `origin/master`.
 
 ## 3. Estándares de Código y Pruebas
 - **Backend (Python):** Ejecutar `pytest -q` antes de dar por terminada cualquier tarea. Ningún test puede depender de archivos locales preexistentes (como `data/p2p_data.db`).
