@@ -568,6 +568,7 @@ def prune_old_records(days: int = 15, run_vacuum: bool = True) -> dict:
 
     deleted_counts = {}
     vacuum_status = "skipped"
+    wal_checkpoint = None
 
     try:
         cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
@@ -579,11 +580,14 @@ def prune_old_records(days: int = 15, run_vacuum: bool = True) -> dict:
             cur.execute(f"DELETE FROM {table} WHERE {ts_col} < ?", (cutoff,))
             deleted_counts[table] = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
 
+        # Siempre truncar el WAL tras la poda para evitar crecimiento descontrolado en VPS
+        try:
+            cur.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            wal_checkpoint = cur.fetchone()
+        except Exception:
+            wal_checkpoint = None
+
         if run_vacuum:
-            try:
-                cur.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            except Exception:
-                pass
             try:
                 cur.execute("PRAGMA auto_vacuum")
                 av_row = cur.fetchone()
@@ -604,6 +608,7 @@ def prune_old_records(days: int = 15, run_vacuum: bool = True) -> dict:
         "cutoff": cutoff,
         "deleted": deleted_counts,
         "total_deleted": sum(deleted_counts.values()),
+        "wal_checkpoint": wal_checkpoint,
         "vacuum": vacuum_status,
     }
 

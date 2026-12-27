@@ -67,7 +67,12 @@ def start_worker(fetch_interval: int = 300, snapshot_interval: int = 600, ingest
     if _sched is not None:
         return
     _sched = start_scheduler(
-        CONFIG, fetch_interval=fetch_interval, snapshot_interval=snapshot_interval)
+        CONFIG,
+        fetch_interval=fetch_interval,
+        snapshot_interval=snapshot_interval,
+        prune_interval_hours=24,
+        prune_days=7,
+    )
     _window = ram_window.init_global(window_seconds=6 * 3600)
     aggregator.start_aggregator(_window, bucket_seconds=600)
 

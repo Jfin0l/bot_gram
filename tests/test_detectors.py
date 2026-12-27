@@ -236,3 +236,50 @@ def test_prune_old_records_removes_expired_history_and_preserves_protected_table
 
     with pytest.raises(ValueError):
         db.prune_old_records(days=0)
+
+
+def test_worker_daily_db_pruning_job_registered(monkeypatch):
+    """Verifica que el scheduler registra la poda diaria (24h, 7 días, run_vacuum=False) con WAL checkpoint."""
+    from datetime import timedelta
+    from core import db
+    from core.app_config import CONFIG
+    from core.scheduler import start_scheduler
+
+    called = {}
+
+    def fake_prune(days=7, run_vacuum=False):
+        called["days"] = days
+        called["run_vacuum"] = run_vacuum
+        return {
+            "days": days,
+            "deleted": {},
+            "total_deleted": 0,
+            "wal_checkpoint": (0, 0, 0),
+            "vacuum": "skipped",
+        }
+
+    monkeypatch.setattr(db, "prune_old_records", fake_prune)
+
+    sched = start_scheduler(CONFIG, fetch_interval=300, snapshot_interval=600, prune_interval_hours=24, prune_days=7)
+    try:
+        job = sched.get_job("db_pruning_job")
+        assert job is not None, "El job de mantenimiento diario 'db_pruning_job' debe estar registrado"
+        assert job.trigger.interval == timedelta(hours=24)
+
+        result = job.func()
+        assert called == {"days": 7, "run_vacuum": False}
+        assert result["wal_checkpoint"] == (0, 0, 0)
+        assert result["vacuum"] == "skipped"
+    finally:
+        sched.shutdown(wait=False)
+
+
+def test_prune_old_records_runs_wal_checkpoint_without_vacuum():
+    """Verifica que prune_old_records(days=7, run_vacuum=False) ejecuta PRAGMA wal_checkpoint(TRUNCATE)."""
+    from core import db
+
+    db.init_db()
+    result = db.prune_old_records(days=7, run_vacuum=False)
+    assert result["days"] == 7
+    assert result["vacuum"] == "skipped"
+    assert result["wal_checkpoint"] is not None

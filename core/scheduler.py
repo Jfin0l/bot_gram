@@ -5,8 +5,14 @@ from core import snapshot
 log = logging.getLogger(__name__)
 
 
-def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 300):
-    """Start a background scheduler for periodic fetch and snapshot.
+def start_scheduler(
+    config,
+    fetch_interval: int = 300,
+    snapshot_interval: int = 300,
+    prune_interval_hours: int = 24,
+    prune_days: int = 7,
+):
+    """Start a background scheduler for periodic fetch, snapshot and daily DB pruning.
     If `apscheduler` is not available, return a dummy scheduler with `shutdown()`.
     """
     try:
@@ -18,11 +24,15 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
             def shutdown(self):
                 pass
 
+            def get_job(self, job_id):
+                return None
+
+            def get_jobs(self):
+                return []
+
         return DummySched()
 
     sched = BackgroundScheduler()
-
-
 
     def job_snapshot():
         log.info(f"[{datetime.utcnow().isoformat()}] Scheduler: Ejecutando create_and_store_snapshots")
@@ -40,15 +50,17 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
             log.exception(f"Error en job_merchant_stats: {e}")
 
     def job_cleanup_db():
-        log.info("Scheduler: Ejecutando poda automática de DB (retención 15 días)...")
+        log.info(f"Scheduler: Ejecutando poda diaria de DB (retención {prune_days} días)...")
         try:
             from core.db import prune_old_records
-            res = prune_old_records(days=15, run_vacuum=True)
+            res = prune_old_records(days=prune_days, run_vacuum=False)
             log.info(
-                "Scheduler: Poda DB completada (eliminados=%s, vacuum=%s)",
+                "Scheduler: Poda DB completada (eliminados=%s, wal_checkpoint=%s, vacuum=%s)",
                 res.get("total_deleted", 0),
+                res.get("wal_checkpoint"),
                 res.get("vacuum"),
             )
+            return res
         except Exception as e:
             log.exception(f"Error en job_cleanup_db: {e}")
 
@@ -93,8 +105,11 @@ def start_scheduler(config, fetch_interval: int = 300, snapshot_interval: int = 
     sched.add_job(job_snapshot, "interval", seconds=snapshot_interval, id="snapshot_job")
     sched.add_job(job_merchant_stats, "interval", hours=1, id="merchant_stats_job")
     sched.add_job(job_collect_spread, "interval", hours=1, id="spread_history_job")
-    sched.add_job(job_cleanup_db, "cron", hour=3, id="cleanup_job") # A las 3 AM
+    sched.add_job(job_cleanup_db, "interval", hours=prune_interval_hours, id="db_pruning_job")
 
     sched.start()
-    log.info(f"Scheduler iniciado (fetch every {fetch_interval}s, snapshot every {snapshot_interval}s)")
+    log.info(
+        f"Scheduler iniciado (fetch every {fetch_interval}s, snapshot every {snapshot_interval}s, "
+        f"db pruning every {prune_interval_hours}h retaining {prune_days}d)"
+    )
     return sched
