@@ -1,79 +1,180 @@
-import os
+import hmac
 import json
+import os
+import time
+from typing import Dict, Set
+from urllib.parse import parse_qs
+
+# Bucket ligero en memoria por IP: ip -> {"count": int, "reset": float}
+_IP_RATE_LIMITS: Dict[str, dict] = {}
+
+_STATIC_EXACT_PATHS = {
+    "/",
+    "/index.html",
+    "/favicon.ico",
+    "/vite.svg",
+    "/manifest.json",
+    "/robots.txt",
+}
+
+
+def reset_rate_limits() -> None:
+    """Limpia los contadores de rate limit en memoria (útil para tests)."""
+    _IP_RATE_LIMITS.clear()
+
+
+def get_allowed_api_keys() -> Set[str]:
+    """Obtiene el conjunto de claves API válidas desde variables de entorno."""
+    keys: Set[str] = set()
+
+    primary = os.getenv("API_KEY", "").strip()
+    if primary:
+        keys.add(primary)
+
+    extra = os.getenv("API_KEYS", "").strip()
+    if extra:
+        for item in extra.split(","):
+            cleaned = item.strip()
+            if cleaned:
+                keys.add(cleaned)
+
+    internal = os.getenv("INTERNAL_API_KEY", "").strip()
+    if internal:
+        keys.add(internal)
+    elif not keys:
+        keys.add("fastmoney_dashboard_v3")
+
+    return keys
+
+
+def _is_valid_api_key(candidate: str, valid_keys: Set[str]) -> bool:
+    if not candidate:
+        return False
+    return any(hmac.compare_digest(candidate, k) for k in valid_keys)
+
+
+def _get_rate_limit_per_min() -> int:
+    try:
+        val = int(os.getenv("API_RATE_LIMIT_PER_MIN", "120"))
+        return max(1, val)
+    except ValueError:
+        return 120
+
+
+def _extract_client_ip(scope) -> str:
+    headers = dict(scope.get("headers", []))
+    xff = headers.get(b"x-forwarded-for", b"").decode("utf-8", errors="ignore").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    client = scope.get("client")
+    if client and len(client) >= 1 and client[0]:
+        return str(client[0])
+    return "unknown"
+
+
+def _is_public_path(path: str) -> bool:
+    """Determina si una ruta está exenta de autenticación por API Key."""
+    if path == "/health" or path == "/webhook-ttpay":
+        return True
+    if path in _STATIC_EXACT_PATHS or path.startswith("/assets/"):
+        return True
+    if not path.startswith("/api/") and path != "/debug-ping":
+        return True
+    return False
+
 
 class APIKeyMiddleware:
+    """Middleware ASGI para autenticación X-API-Key y rate limiting en memoria por IP."""
+
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        try:
-            if scope.get("path") == "/api/v1/ws/market-stream":
-                print(f"[DEBUG-SCOPE] IP: {scope.get('client')}, Type: {scope.get('type')}, Path: {scope.get('path')}")
-        except Exception:
-            pass
+        scope_type = scope.get("type")
+        if scope_type not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
 
-        if scope["type"] not in ["http", "websocket"]:
+        if scope_type == "http" and scope.get("method", "").upper() == "OPTIONS":
             await self.app(scope, receive, send)
             return
 
         path = scope.get("path", "")
-        
-        # Whitelist para Frontend Estático y Endpoints públicos
-        is_static = path.startswith("/assets/") or path in ["/", "/favicon.ico", "/vite.svg", "/index.html"]
-        is_public_api = path in ["/api/v1/ws/market-stream", "/api/v3/pulse", "/api/v3/strategy"]
-        
-        if scope["type"] == "websocket":
-            print(f"[WS-DEBUG] Received WebSocket connection. Path: '{path}'. is_public_api: {is_public_api}")
-        
-        if is_static or is_public_api:
+        if _is_public_path(path):
             await self.app(scope, receive, send)
             return
-            
-        # El resto de /api/* requiere API KEY
-        if path.startswith("/api/"):
-            headers = dict(scope.get("headers", []))
-            api_key = headers.get(b"x-api-key", b"").decode("utf-8")
-            internal_key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3")
-            
-            if not api_key:
-                return await self._unauthorized(send)
-                
-            # 1. Validación de Key
-            if api_key != internal_key:
-                # 2. Rate Limiting (v3.7 Security Suite)
-                import time
-                now = time.time()
-                limit_data = _RATE_LIMITS.setdefault(api_key, {"count": 0, "reset": now + 60})
-                
-                if now > limit_data["reset"]:
-                    limit_data["count"] = 0
-                    limit_data["reset"] = now + 60
-                
-                limit_data["count"] += 1
-                if limit_data["count"] > 30: # 30 Req/Min para usuarios externos
-                    return await self._rate_limited_response(send)
-                    
-            if api_key != internal_key and api_key not in ["VALID_PRO_KEY"]: # Placeholder para validación real en DB
-                 # Por ahora solo permitimos internal_key en alpha
-                 if api_key != internal_key:
-                    return await self._unauthorized(send)
+
+        headers = dict(scope.get("headers", []))
+        api_key = headers.get(b"x-api-key", b"").decode("utf-8", errors="ignore").strip()
+
+        if scope_type == "websocket" and not api_key:
+            qs = parse_qs(scope.get("query_string", b"").decode("utf-8", errors="ignore"))
+            api_key = (qs.get("api_key", [""])[0] or "").strip()
+
+        internal_key = os.getenv("INTERNAL_API_KEY", "fastmoney_dashboard_v3").strip()
+        is_internal_push = (
+            path == "/api/v3/pulse/internal"
+            and bool(internal_key)
+            and bool(api_key)
+            and hmac.compare_digest(api_key, internal_key)
+        )
+
+        if scope_type == "http" and not is_internal_push:
+            client_ip = _extract_client_ip(scope)
+            limit = _get_rate_limit_per_min()
+            now = time.time()
+
+            if len(_IP_RATE_LIMITS) > 5000:
+                expired = [ip for ip, rec in _IP_RATE_LIMITS.items() if now > rec["reset"]]
+                for ip in expired:
+                    _IP_RATE_LIMITS.pop(ip, None)
+
+            bucket = _IP_RATE_LIMITS.get(client_ip)
+            if bucket is None or now >= bucket["reset"]:
+                bucket = {"count": 0, "reset": now + 60.0}
+                _IP_RATE_LIMITS[client_ip] = bucket
+
+            bucket["count"] += 1
+            if bucket["count"] > limit:
+                retry_after = max(1, int(bucket["reset"] - now))
+                return await self._rate_limited_response(send, limit, retry_after)
+
+        valid_keys = get_allowed_api_keys()
+        if not _is_valid_api_key(api_key, valid_keys):
+            if scope_type == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            return await self._unauthorized(send)
 
         await self.app(scope, receive, send)
 
     async def _unauthorized(self, send):
-        response = json.dumps({"detail": "Unauthorized access", "help": "Check x-api-key header"}).encode("utf-8")
+        payload = json.dumps({
+            "detail": "Unauthorized: invalid or missing X-API-Key header"
+        }).encode("utf-8")
         await send({
-            "type": "http.response.start", "status": 403,
-            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(response)).encode("utf-8"))],
+            "type": "http.response.start",
+            "status": 401,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(payload)).encode("utf-8")),
+            ],
         })
-        await send({"type": "http.response.body", "body": response})
+        await send({"type": "http.response.body", "body": payload})
 
-    async def _rate_limited_response(self, send):
-        response = json.dumps({"detail": "Rate limit exceeded", "limit": "30 req/min"}).encode("utf-8")
+    async def _rate_limited_response(self, send, limit: int, retry_after: int):
+        payload = json.dumps({
+            "detail": "Rate limit exceeded",
+            "limit_per_minute": limit,
+            "retry_after_seconds": retry_after,
+        }).encode("utf-8")
         await send({
-            "type": "http.response.start", "status": 429,
-            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(response)).encode("utf-8"))],
+            "type": "http.response.start",
+            "status": 429,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"retry-after", str(retry_after).encode("utf-8")),
+                (b"content-length", str(len(payload)).encode("utf-8")),
+            ],
         })
-        await send({"type": "http.response.body", "body": response})
-
-_RATE_LIMITS = {} # Key -> {count, reset}
+        await send({"type": "http.response.body", "body": payload})

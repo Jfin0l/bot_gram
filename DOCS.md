@@ -99,8 +99,10 @@ A diferencia del volumen estático listado, mide el **volumen realmente rotado**
 ## 3. Referencia de API y Servidor MCP
 
 ### 3.1 Seguridad y Middleware (`api/middleware.py`)
-- **Rutas públicas (sin `x-api-key`)**: Archivos estáticos (`/`, `/assets/*`, `/index.html`, `/vite.svg`) y los endpoints del dashboard `/api/v3/pulse`, `/api/v3/strategy` y `/api/v1/ws/market-stream`.
-- **Resto de `/api/*`**: Requieren header `x-api-key` (validado contra `INTERNAL_API_KEY` en el entorno) con rate limiting para claves externas (30 req/min).
+- **Rutas públicas (sin `X-API-Key`)**: `/health`, `/webhook-ttpay` y archivos estáticos del frontend (`/`, `/assets/*`, `/index.html`, `/vite.svg`).
+- **Todos los endpoints `/api/*` (incluidos `/api/v3/pulse` y `/api/v3/strategy`)**: Exigen cabecera `X-API-Key` validada contra `API_KEY` / `API_KEYS` / `INTERNAL_API_KEY` (comparación en tiempo constante).
+- **CORS restringido**: Configurado vía `CORS_ALLOWED_ORIGINS` (lista separada por comas; sin wildcard abierto por defecto).
+- **Rate Limiting por IP**: Protección ligera en memoria por dirección IP (`API_RATE_LIMIT_PER_MIN`, default `120 req/min`, devolviendo HTTP `429` con cabecera `Retry-After`).
 
 ### 3.2 Endpoints Principales
 | Método | Ruta | Descripción |
