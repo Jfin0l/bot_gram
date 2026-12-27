@@ -1,32 +1,177 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const BenefitCalculator = ({ 
-    strategyData, 
-    isLoadingStrategy,
-    exchange, 
-    onExchangeChange, 
-    currency, 
-    onCurrencyChange,
-    amount,
-    setAmount,
-    opCost,
-    setOpCost,
-    targetType,
-    setTargetType,
-    targetVal,
-    setTargetVal,
-    multiplier,
-    setMultiplier
-}) => {
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef(null);
+const COST_PRESETS = [
+  { id: 'binance_maker', label: 'Binance Maker (0.32%)', value: 0.32 },
+  { id: 'binance_4x1000', label: 'Binance + 4x1000 (0.72%)', value: 0.72 },
+  { id: 'bybit_maker', label: 'Bybit Maker (0.00%)', value: 0.0 },
+  { id: 'custom', label: 'Personalizado', value: null },
+];
+
+function getUtcMinus5Schedule(date = new Date()) {
+  let hour = 0;
+  let timeLabel = '--:--';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Bogota',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const hh = parts.find((p) => p.type === 'hour')?.value || '00';
+    const mm = parts.find((p) => p.type === 'minute')?.value || '00';
+    hour = Number(hh) % 24;
+    timeLabel = `${String(hour).padStart(2, '0')}:${mm}`;
+  } catch {
+    const utcMs = date.getTime() - 5 * 60 * 60 * 1000;
+    const d = new Date(utcMs);
+    hour = d.getUTCHours();
+    const mm = String(d.getUTCMinutes()).padStart(2, '0');
+    timeLabel = `${String(hour).padStart(2, '0')}:${mm}`;
+  }
+
+  // Ventana de Margen Amplio: 22:00 – 06:59 UTC-5
+  if (hour >= 22 || hour < 7) {
+    return {
+      timeLabel,
+      tone: 'emerald',
+      badge: '🟢 Ventana de Margen Amplio (22:00–06:59 UTC-5)',
+      headline: 'Menor presión de bots nocturnos y spreads habitualmente más amplios.',
+      advice:
+        'Buen horario para buscar margen más cómodo. Ajusta los montos mínimos al ticket nocturno y fracciona lotes para mantener liquidez bancaria.',
+    };
+  }
+
+  // Transición temprana: 07:00 – 07:59 UTC-5
+  if (hour === 7) {
+    return {
+      timeLabel,
+      tone: 'blue',
+      badge: '🔵 Transición de Apertura (07:00–07:59 UTC-5)',
+      headline: 'El libro empieza a llenarse y los spreads nocturnos comienzan a comprimirse.',
+      advice:
+        'Vigila tu posición con más frecuencia y fracciona tus lotes antes de que arranque la franja más competitiva.',
+    };
+  }
+
+  // Franja Competitiva / Guerra de Precios: 08:00 – 21:59 UTC-5 (etiquetada 08:00–21:00)
+  return {
+    timeLabel,
+    tone: 'amber',
+    badge: '🟠 Franja Competitiva / Guerra de Precios (08:00–21:00 UTC-5)',
+    headline: 'Alta densidad de comerciantes y bots ajustando centavos en el Top 1–5.',
+    advice:
+      'Prioriza rotación rápida: apunta a posiciones #5–#15, ajusta mínimos accesibles y fracciona lotes medianos en vez de publicar un solo bloque gigante.',
+  };
+}
+
+function HelpTip({ label, text }) {
+  const [open, setOpen] = useState(false);
+  const tipId = useId();
+  const wrapperRef = useRef(null);
 
   useEffect(() => {
+    if (!open) return undefined;
+    const handleOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
     return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  return (
+    <span
+      ref={wrapperRef}
+      className="relative inline-flex items-center"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-label={`Ayuda sobre ${label}`}
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
+        onClick={() => setOpen((prev) => !prev)}
+        onFocus={() => setOpen(true)}
+        onBlur={(e) => {
+          if (!wrapperRef.current?.contains(e.relatedTarget)) {
+            setOpen(false);
+          }
+        }}
+        className="w-4 h-4 rounded-full border border-white/25 bg-white/5 text-[10px] font-black text-gray-300 hover:text-white hover:border-premium-accent flex items-center justify-center cursor-help focus:outline-none focus-visible:ring-2 focus-visible:ring-premium-accent"
+      >
+        ?
+      </button>
+      {open && (
+        <span
+          id={tipId}
+          role="tooltip"
+          className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 sm:w-72 p-3 rounded-xl bg-zinc-950 border border-white/15 text-[11px] font-normal normal-case tracking-normal text-gray-200 leading-relaxed shadow-2xl z-40"
+        >
+          <strong className="text-white block mb-1">{label}</strong>
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+const BenefitCalculator = ({
+  strategyData,
+  isLoadingStrategy,
+  exchange,
+  onExchangeChange,
+  currency,
+  onCurrencyChange,
+  amount,
+  setAmount,
+  opCost,
+  setOpCost,
+  targetType,
+  setTargetType,
+  targetVal,
+  setTargetVal,
+  multiplier,
+  setMultiplier,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const [customMode, setCustomMode] = useState(false);
+  const [schedule, setSchedule] = useState(() => getUtcMinus5Schedule());
+  const copyTimerRef = useRef(null);
+  const opCostInputRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSchedule(getUtcMinus5Schedule());
+    }, 60000);
+    return () => {
+      clearInterval(timer);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  const matchedPresetId = customMode
+    ? 'custom'
+    : COST_PRESETS.find((p) => p.value !== null && Math.abs(p.value - Number(opCost)) < 0.001)?.id || 'custom';
+
+  const handleSelectPreset = (preset) => {
+    if (preset.value === null) {
+      setCustomMode(true);
+      setTimeout(() => opCostInputRef.current?.focus(), 0);
+      return;
+    }
+    setCustomMode(false);
+    setOpCost(preset.value);
+  };
 
   const handleCopySuggestedPrices = async () => {
     const block = strategyData?.market_block || [];
@@ -63,330 +208,489 @@ const BenefitCalculator = ({
       console.error('No se pudieron copiar los precios sugeridos:', err);
     }
   };
-  
-  if (!strategyData) {
-    return (
-        <div className="w-full p-20 glass-card flex flex-col items-center justify-center border-premium-accent/20 bg-premium-accent/5">
-            <div className="w-12 h-12 border-4 border-premium-accent border-t-transparent rounded-full animate-spin mb-4"></div>
-            <h2 className="text-xl font-black text-white uppercase tracking-widest">Sincronizando Estrategia...</h2>
-            <p className="text-gray-500 text-sm italic mt-2 text-center">Buscando el mejor punto de entrada para un spread del {targetVal}% neto.</p>
-        </div>
-    );
-  }
 
-  if (strategyData.status === 'not_found' || strategyData.status === 'error') {
-    const isNotFound = strategyData.status === 'not_found';
-    return (
-        <div className="w-full p-16 glass-card border-premium-danger/30 bg-premium-danger/5 flex flex-col items-center gap-8">
-            <div className="w-16 h-16 rounded-full bg-premium-danger/20 flex items-center justify-center border border-premium-danger/40">
-                <span className="text-3xl">{isNotFound ? '⚖️' : '⚠️'}</span>
-            </div>
-            <div className="text-center max-w-2xl">
-                <h2 className="text-2xl font-black text-white uppercase tracking-tighter mb-4">
-                   {isNotFound ? 'Mercado muy Ajustado' : 'Fallo en Sincronización'}
-                </h2>
-                <div className="space-y-4">
-                    <p className="text-gray-300 text-base leading-relaxed">
-                        {isNotFound 
-                            ? `Para obtener un ${targetVal}% de profit neto, tendrías que posicionarte más allá del anuncio ${strategyData.max_positions_scanned || 50}, donde el mercado es menos líquido y la ejecución es más lenta.` 
-                            : 'No se pudo conectar con el motor de cálculo táctico.'}
-                    </p>
-                    {isNotFound && (
-                        <div className="p-4 bg-white/5 rounded-lg border border-white/10 text-sm text-gray-400 italic">
-                            💡 <strong className="text-white">Consejo para Merchants:</strong> En este momento, el spread del mercado es pequeño. Sugerimos bajar tu profit objetivo o reducir costos operativos para encontrar una posición competitiva en el <span className="text-premium-accent">Top 50</span>.
-                        </div>
-                    )}
-                </div>
+  const scheduleToneClasses =
+    schedule.tone === 'emerald'
+      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+      : schedule.tone === 'blue'
+      ? 'border-blue-500/30 bg-blue-500/10 text-blue-200'
+      : 'border-amber-500/30 bg-amber-500/10 text-amber-200';
 
-                {isNotFound && strategyData.details && (
-                  <div className="mt-8 pt-6 border-t border-white/5">
-                    <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest mb-3">Diagnóstico Táctico (Avanzado)</p>
-                    <div className="flex justify-center gap-8 text-xs font-mono">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-gray-500">Analizados</span>
-                        <span className="text-white font-bold">{strategyData.max_positions_scanned} Ads</span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-gray-500">Costo Op.</span>
-                        <span className="text-premium-danger font-bold">{strategyData.details.op_cost}%</span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-gray-500">Gross Necesario</span>
-                        <span className="text-premium-accent font-bold">{strategyData.details.required_gross}%</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-            </div>
-            
-            <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
-                <button 
-                  onClick={() => setTargetVal(Math.max(0.1, targetVal - 0.1))}
-                  className="px-8 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all"
-                >
-                    Reducir Objetivo a {(targetVal - 0.1).toFixed(1)}%
-                </button>
-                <button 
-                  onClick={() => window.location.reload()}
-                  className="px-8 py-3 bg-gradient-to-r from-premium-danger to-red-700 text-white rounded-xl text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-premium-danger/20 hover:scale-105 transition-all"
-                >
-                    Reintentar Sincronización
-                </button>
-            </div>
-        </div>
-    );
-  }
+  const hasValidStrategy =
+    strategyData && strategyData.status !== 'not_found' && strategyData.status !== 'error' && strategyData.result;
 
-  const { result, market_block, calculation } = strategyData;
+  const result = hasValidStrategy ? strategyData.result : null;
+  const marketBlock = hasValidStrategy ? strategyData.market_block || [] : [];
+  const calculation = hasValidStrategy ? strategyData.calculation : null;
+
+  const projectedProfit = result ? ((amount * result.actual_net_spread) / 100) * multiplier : 0;
 
   return (
-    <div className="flex flex-col gap-6 w-full mb-12 animate-in fade-in slide-in-from-top-5 duration-1000">
-      <div className="flex items-center justify-between px-1">
-        <div className="flex flex-col">
-            <h2 className="text-xs font-black uppercase text-gray-500 tracking-[0.3em]">ANÁLISIS ESTRATÉGICO DE SUPERVIVENCIA (/spread)</h2>
-            <div className="flex items-center gap-2 mt-1">
-                <span className="relative flex h-2 w-2">
-                    <span className={`relative inline-flex rounded-full h-2 w-2 ${isLoadingStrategy ? 'bg-premium-warning animate-pulse' : 'bg-premium-success'}`}></span>
-                </span>
-                <span className={`text-[9px] font-black uppercase tracking-[0.1em] ${isLoadingStrategy ? 'text-premium-warning' : 'text-premium-success'}`}>
-                    {isLoadingStrategy ? 'Recalculando posición...' : 'Posición Óptima Encontrada'}
-                </span>
-            </div>
-        </div>
-        <div className="flex items-center gap-4">
-            <div className="flex flex-col items-end">
-                <span className="text-[9px] font-black text-gray-600 uppercase tracking-widest">Spread Bruto Requerido</span>
-                <span className="text-[11px] font-black text-white font-mono">
-                    {calculation.required_gross.toFixed(2)}%
-                </span>
-            </div>
-            <div className="h-8 w-px bg-white/10 mx-2" />
-            <div className="flex bg-black/40 px-3 py-1.5 rounded border border-white/5 items-center gap-2">
-                <span className="text-[10px] font-bold text-gray-400 uppercase">POS RECOMENDADA:</span>
-                <span className="text-sm font-black text-premium-accent"># {result.recommended_pos}</span>
-            </div>
+    <div className="flex flex-col gap-6 w-full">
+      {/* Semáforo de Horario Operativo (UTC-5) */}
+      <div className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${scheduleToneClasses}`}>
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wide">{schedule.badge}</span>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-black/30 text-white/90">
+              Hora UTC-5: {schedule.timeLabel}
+            </span>
+          </div>
+          <p className="text-xs text-white/85 leading-relaxed">
+            <strong>{schedule.headline}</strong> {schedule.advice}
+          </p>
         </div>
       </div>
-      
-      {/* Panel de Configuración */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 p-6 glass-card items-end border-white/10 bg-[#131314]/40 shadow-2xl">
-        
-        <div className="flex flex-col gap-2.5 lg:col-span-2">
-            <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest text-center">Exchange</label>
-            <div className="flex bg-black/40 rounded-lg p-1 border border-white/5">
-                {['Binance', 'Bybit'].map(ex => (
-                    <button 
-                        key={ex}
-                        onClick={() => onExchangeChange(ex)}
-                        className={`flex-1 py-1.5 px-2 text-[10px] font-black rounded-md transition-all uppercase tracking-tighter ${exchange === ex ? 'bg-premium-accent text-white shadow-lg' : 'text-gray-600 hover:text-white'}`}
-                    >
-                        {ex}
-                    </button>
-                ))}
+
+      {/* Cabecera Destacada: Posición Estimada y Rentabilidad */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-7 glass-card p-6 border-white/10 bg-white/5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <h2 className="text-sm font-extrabold uppercase text-white tracking-wider">
+                Calculadora de Posición y Rentabilidad Neta
+              </h2>
+              <HelpTip
+                label="Posición estimada (#)"
+                text="Es el lugar aproximado donde saldrá publicado tu anuncio en el libro P2P tras sumar tu margen neto deseado + tus costos operativos. Estar entre #5 y #15 suele dar buena rotación sin pelear centavo a centavo con los bots del Top 1."
+              />
             </div>
+            <p className="text-xs text-gray-400">
+              Ajusta tu mercado, capital, costos reales y margen deseado para ver en qué lugar del libro competirías hoy.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 mt-4">
+            <span className="relative flex h-2.5 w-2.5">
+              <span
+                className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                  isLoadingStrategy
+                    ? 'bg-premium-warning animate-pulse'
+                    : hasValidStrategy
+                    ? 'bg-premium-success'
+                    : 'bg-premium-danger'
+                }`}
+              />
+            </span>
+            <span className="text-xs font-semibold text-gray-300">
+              {isLoadingStrategy
+                ? 'Recalculando libro en tiempo real...'
+                : hasValidStrategy
+                ? `Posición viable encontrada en ${exchange.toUpperCase()} USDT-${currency}`
+                : 'Ajusta el margen deseado o tus costos para entrar al Top 50'}
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-col gap-2.5 lg:col-span-3">
-            <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest">Capital de Trabajo</label>
-            <div className="flex gap-2">
-                <select 
-                    value={currency} 
-                    onChange={(e) => onCurrencyChange(e.target.value)}
-                    className="bg-black/40 border border-white/10 rounded-lg text-[11px] px-2 py-2 text-white outline-none focus:border-premium-accent font-bold"
+        <div className="lg:col-span-5 glass-card p-6 border-premium-accent/30 bg-premium-accent/10 flex items-center justify-between gap-4">
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-blue-200 uppercase tracking-wider">
+                Tu Posición Estimada
+              </span>
+              <HelpTip
+                label="¿Por qué importa el #?"
+                text="Mientras menor es el número (#), más arriba apareces y más rápido vendes/compras, pero con menor margen. Posiciones > #25 rotan mucho más lento."
+              />
+            </div>
+            <span className="text-4xl font-black text-white tracking-tight mt-1">
+              {result ? `#${result.recommended_pos}` : '—'}
+            </span>
+            <span className="text-[11px] text-blue-200/80 font-mono mt-1">
+              {calculation ? `Spread bruto necesario: ${calculation.required_gross.toFixed(2)}%` : 'Esperando cálculo'}
+            </span>
+          </div>
+
+          <div className="h-14 w-px bg-white/15" />
+
+          <div className="flex flex-col items-end text-right">
+            <span className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">
+              Ganancia Neta (x{multiplier})
+            </span>
+            <span
+              className={`text-2xl sm:text-3xl font-black tracking-tight mt-1 ${
+                projectedProfit >= 0 ? 'text-premium-success' : 'text-premium-danger'
+              }`}
+            >
+              {result ? `${projectedProfit >= 0 ? '+' : ''}${projectedProfit.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+            </span>
+            <span className="text-[11px] text-gray-300 font-mono mt-1">
+              {result ? `${result.actual_net_spread.toFixed(2)}% neto · ${currency}` : currency}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Panel de Configuración (siempre visible para iterar rápido) */}
+      <div className="glass-card p-6 border-white/10 bg-[#131314]/60 shadow-2xl flex flex-col gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 items-end">
+          {/* Exchange */}
+          <div className="flex flex-col gap-2 lg:col-span-2">
+            <label className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">Exchange</label>
+            <div className="flex bg-black/50 rounded-lg p-1 border border-white/10">
+              {['Binance', 'Bybit'].map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => onExchangeChange(ex)}
+                  className={`flex-1 py-2 px-2 text-xs font-bold rounded-md transition-all uppercase ${
+                    exchange === ex
+                      ? 'bg-premium-accent text-white shadow-lg'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
                 >
-                    {['COP', 'VES', 'ARS', 'CLP'].map(curr => (
-                        <option key={curr} value={curr} className="bg-[#131314]">{curr}</option>
-                    ))}
-                </select>
-                <input 
-                    type="number" 
-                    value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))}
-                    className="bg-black/40 border border-white/10 rounded-lg text-xs px-3 py-2 flex-1 outline-none text-white font-mono"
-                />
-            </div>
-        </div>
-
-        <div className="flex flex-col gap-2.5 lg:col-span-2">
-            <label className="text-[9px] font-black text-premium-danger/60 uppercase tracking-widest italic">Costo Operativo (%)</label>
-            <input 
-                type="number" 
-                step="0.01"
-                value={opCost}
-                onChange={(e) => setOpCost(Number(e.target.value))}
-                className="bg-black/40 border border-premium-danger/20 rounded-lg text-xs px-4 py-2 outline-none text-white font-mono italic"
-            />
-        </div>
-
-        <div className="flex flex-col gap-2.5 lg:col-span-5">
-            <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest">Umbral Profit Neto Deseado</label>
-            <div className="flex gap-2">
-                <select 
-                    value={targetType} 
-                    onChange={(e) => setTargetType(e.target.value)}
-                    className="bg-black/40 border border-white/10 rounded-lg text-xs px-3 py-2 text-white outline-none font-bold"
-                >
-                    <option value="percent">% Neto (&gt;N)</option>
-                    <option value="fixed">Precio Fijo</option>
-                </select>
-                <input 
-                    type="number" 
-                    step="0.1"
-                    value={targetVal}
-                    onChange={(e) => setTargetVal(Number(e.target.value))}
-                    className="bg-black/40 border border-white/10 rounded-lg text-xs px-4 py-2 flex-1 outline-none text-white font-mono"
-                />
-                <div className="flex bg-black/40 rounded-lg p-0.5 border border-white/5">
-                    {[1, 2, 5].map(m => (
-                        <button 
-                            key={m}
-                            onClick={() => setMultiplier(m)}
-                            className={`w-8 h-8 text-[9px] font-black rounded-md transition-all uppercase ${multiplier === m ? 'bg-premium-success text-white shadow-md' : 'text-gray-600 hover:text-white'}`}
-                        >
-                            x{m}
-                        </button>
-                    ))}
-                </div>
-            </div>
-        </div>
-      </div>
-
-      {/* Tabla Estilo Exchange Mirror */}
-      <div className="glass-card overflow-hidden border-white/10 bg-white/3 shadow-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-[#131314]/80">
-              <tr className="border-b border-white/10">
-                <th className="p-5 text-[9px] font-black text-gray-500 uppercase tracking-[0.2em] text-center">Pos</th>
-                <th className="p-5 text-[9px] font-black text-gray-500 uppercase tracking-[0.2em]">Mercado Compra (Merchant Vende)</th>
-                <th className="p-5 text-[9px] font-black text-gray-500 uppercase tracking-[0.2em]">Cálculo Spread Neto</th>
-                <th className="p-5 text-[9px] font-black text-gray-500 uppercase tracking-[0.2em]">Mercado Venta (Merchant Compra)</th>
-                <th className="p-5 text-[9px] font-black text-gray-500 uppercase tracking-[0.2em]">Beneficio Unitario</th>
-                <th className="p-5 text-[9px] font-black text-gray-500 uppercase tracking-[0.2em]">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              <AnimatePresence mode='popLayout'>
-                {market_block.map((item) => (
-                  <motion.tr 
-                    key={item.pos}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className={`border-b border-white/5 transition-all duration-300 hover:bg-white/5 group ${item.is_target ? 'bg-premium-accent/15 border-l-4 border-l-premium-accent font-bold' : ''}`}
-                  >
-                    <td className="p-5 text-center">
-                        <span className={`text-xs font-black font-mono ${item.is_target ? 'text-premium-accent' : 'text-gray-700'}`}>
-                            #{item.pos}
-                        </span>
-                    </td>
-
-                    <td className="p-5">
-                      <div className="flex flex-col">
-                        <span className={`text-base font-black tracking-tighter ${item.is_target ? 'text-premium-accent' : 'text-white'}`}>
-                          {item.buy.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                        <span
-                          title={item.buy.merchant}
-                          className="text-[8px] font-black text-gray-600 uppercase tracking-tighter truncate max-w-[160px]"
-                        >
-                            {item.buy.merchant}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="p-5">
-                      <div className="flex flex-col">
-                        <span className={`text-xs font-black ${item.metrics.net_spread > 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
-                            {item.metrics.net_spread > 0 ? '🟩' : '🟥'} {item.metrics.net_spread.toFixed(2)}% NETO
-                        </span>
-                        <span className="text-[9px] text-white/30 font-mono">Bruto: {item.metrics.gross_spread.toFixed(2)}%</span>
-                      </div>
-                    </td>
-
-                    <td className="p-5">
-                      <div className="flex flex-col text-right pr-6 lg:pr-10">
-                        <span className={`text-sm font-mono ${item.is_target ? 'text-white' : 'text-gray-400'}`}>
-                          {item.sell.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                        <span
-                          title={item.sell.merchant}
-                          className={`text-[8px] font-black uppercase tracking-tight ${item.is_target ? 'text-premium-accent' : 'text-gray-700 italic'} truncate max-w-[160px]`}
-                        >
-                          {item.sell.merchant}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="p-5">
-                      <div className="flex flex-col">
-                        {(() => {
-                           const profit = (amount * item.metrics.net_spread) / 100 * multiplier;
-                           return (
-                             <>
-                                <span className={`text-base font-black tracking-tighter ${profit >= 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
-                                    {profit >= 0 ? '+' : ''}{profit.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                                </span>
-                                <span className="text-[8px] text-gray-600 font-black uppercase tracking-tighter italic">
-                                    Total x{multiplier}
-                                </span>
-                             </>
-                           );
-                        })()}
-                      </div>
-                    </td>
-
-                    <td className="p-5">
-                       <span className={`text-[9px] font-black px-2 py-1 rounded border ${item.is_target ? 'border-premium-accent text-premium-accent' : 'border-white/5 text-gray-600'}`}>
-                           {item.is_target ? 'TU PUNTO' : 'COMPETENCIA'}
-                       </span>
-                    </td>
-                  </motion.tr>
-                ))}
-              </AnimatePresence>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Resumen táctico Final */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 p-8 glass-card border-l-4 border-l-premium-success bg-gradient-to-r from-emerald-500/5 to-transparent">
-          <div className="flex flex-col gap-4">
-            <h3 className="text-xs font-black text-white uppercase tracking-[0.2em] opacity-80">Check de Supervivencia (/spread {targetVal}%)</h3>
-            <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-600 font-black uppercase">Spread Bruto en POS #{result.recommended_pos}</span>
-                    <span className="text-sm font-bold text-white">{result.actual_gross_spread.toFixed(2)}%</span>
-                </div>
-                <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-600 font-black uppercase">Castigo por Costo Operativo</span>
-                    <span className="text-sm font-bold text-premium-danger">-{opCost.toFixed(2)}%</span>
-                </div>
-                <div className="flex flex-col col-span-2 border-t border-white/5 pt-2">
-                    <span className="text-[9px] text-gray-600 font-black uppercase tracking-widest">DIAGNÓSTICO ESTRATÉGICO</span>
-                    <span className={`text-xl font-black ${result.actual_net_spread > 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
-                        {result.actual_net_spread > 0 ? '✅ RENTABILIDAD CONFIRMADA' : '❌ ZONA DE PÉRDIDA'} ({result.actual_net_spread.toFixed(2)}% NETO)
-                    </span>
-                </div>
+                  {ex}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="flex flex-col justify-between items-end gap-6 md:gap-0">
-            <div className="text-right">
-                <span className="text-[10px] font-black text-premium-accent uppercase tracking-widest block mb-1">Cash Proyectado por Ciclo</span>
-                <span className="text-4xl font-black text-white tracking-tighter">
-                    {((amount * result.actual_net_spread) / 100 * multiplier).toLocaleString(undefined, { maximumFractionDigits: 0 })} <span className="text-sm text-gray-500 font-mono">{currency}</span>
-                </span>
+          {/* Capital de Trabajo */}
+          <div className="flex flex-col gap-2 lg:col-span-3">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="calc-capital" className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">
+                Capital de Trabajo
+              </label>
+              <HelpTip
+                label="Capital de Trabajo"
+                text="Monto en moneda local que piensas rotar en cada ciclo. Sirve para estimar tu ganancia neta en dinero real; fraccionar lotes más pequeños suele acelerar la rotación."
+              />
             </div>
-            <button 
-                type="button"
-                className={`w-full md:w-auto px-12 py-4 text-white text-[10px] font-black uppercase tracking-[0.3em] rounded shadow-2xl hover:scale-[1.02] active:scale-95 transition-all ${copied ? 'bg-premium-success' : 'bg-premium-accent'}`}
-                onClick={handleCopySuggestedPrices}
+            <div className="flex gap-2">
+              <select
+                aria-label="Moneda Fiat"
+                value={currency}
+                onChange={(e) => onCurrencyChange(e.target.value)}
+                className="bg-black/50 border border-white/15 rounded-lg text-xs px-2.5 py-2.5 text-white outline-none focus:border-premium-accent font-bold"
+              >
+                {['COP', 'VES', 'ARS', 'CLP'].map((curr) => (
+                  <option key={curr} value={curr} className="bg-[#131314]">
+                    {curr}
+                  </option>
+                ))}
+              </select>
+              <input
+                id="calc-capital"
+                type="number"
+                min="0"
+                value={amount}
+                onChange={(e) => setAmount(Number(e.target.value))}
+                className="bg-black/50 border border-white/15 rounded-lg text-xs px-3 py-2.5 flex-1 outline-none focus:border-premium-accent text-white font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Costo Operativo */}
+          <div className="flex flex-col gap-2 lg:col-span-2">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="calc-opcost" className="text-[11px] font-bold text-rose-300 uppercase tracking-wider">
+                Costos Operativos (%)
+              </label>
+              <HelpTip
+                label="Costos Operativos (%)"
+                text="Suma real de comisiones del exchange (compra + venta) e impuestos bancarios (ej. 4x1000 en Colombia = +0.40%). Bajar este costo te sube posiciones en el libro y acelera tus ventas."
+              />
+            </div>
+            <input
+              ref={opCostInputRef}
+              id="calc-opcost"
+              type="number"
+              step="0.01"
+              min="0"
+              value={opCost}
+              onChange={(e) => {
+                setCustomMode(false);
+                setOpCost(Number(e.target.value));
+              }}
+              className="bg-black/50 border border-rose-500/30 rounded-lg text-xs px-3 py-2.5 outline-none focus:border-rose-400 text-white font-mono"
+            />
+          </div>
+
+          {/* Ganancia Neta Deseada */}
+          <div className="flex flex-col gap-2 lg:col-span-5">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="calc-target" className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">
+                Ganancia Neta Deseada
+              </label>
+              <HelpTip
+                label="Ganancia Neta Deseada"
+                text="Porcentaje libre que buscas ganar por vuelta después de descontar tus costos. Pedir un % muy alto te aleja del Top 10 y hace más lenta la rotación; pedir un % realista te mantiene competitivo."
+              />
+            </div>
+            <div className="flex gap-2">
+              <select
+                aria-label="Tipo de objetivo"
+                value={targetType}
+                onChange={(e) => setTargetType(e.target.value)}
+                className="bg-black/50 border border-white/15 rounded-lg text-xs px-2.5 py-2.5 text-white outline-none font-bold"
+              >
+                <option value="percent">% Neto (&gt;N)</option>
+                <option value="fixed">Precio Fijo</option>
+              </select>
+              <input
+                id="calc-target"
+                type="number"
+                step="0.1"
+                value={targetVal}
+                onChange={(e) => setTargetVal(Number(e.target.value))}
+                className="bg-black/50 border border-white/15 rounded-lg text-xs px-3 py-2.5 flex-1 outline-none focus:border-premium-accent text-white font-mono"
+              />
+              <div className="flex bg-black/50 rounded-lg p-0.5 border border-white/10" role="group" aria-label="Ciclos diarios">
+                {[1, 2, 5].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    title={`Proyectar ${m} ciclo(s)`}
+                    onClick={() => setMultiplier(m)}
+                    className={`w-9 h-9 text-[11px] font-black rounded-md transition-all uppercase ${
+                      multiplier === m
+                        ? 'bg-premium-success text-white shadow-md'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    x{m}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Presets rápidos de costos operativos */}
+        <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            Presets rápidos de costos:
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {COST_PRESETS.map((preset) => {
+              const isActive = matchedPresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectPreset(preset)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                    isActive
+                      ? 'bg-premium-accent/20 border-premium-accent text-white shadow-sm'
+                      : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Estados de carga / mercado ajustado / tabla de resultados */}
+      {!strategyData ? (
+        <div className="w-full p-14 glass-card flex flex-col items-center justify-center border-premium-accent/20 bg-premium-accent/5">
+          <div className="w-10 h-10 border-4 border-premium-accent border-t-transparent rounded-full animate-spin mb-4" />
+          <h3 className="text-lg font-black text-white uppercase tracking-wider">Sincronizando Libro P2P...</h3>
+          <p className="text-gray-400 text-xs mt-2 text-center">
+            Buscando el mejor punto de entrada para un spread del {targetVal}% neto tras costos ({opCost.toFixed(2)}%).
+          </p>
+        </div>
+      ) : !hasValidStrategy ? (
+        <div className="w-full p-10 glass-card border-premium-danger/30 bg-premium-danger/5 flex flex-col items-center gap-6">
+          <div className="w-14 h-14 rounded-full bg-premium-danger/20 flex items-center justify-center border border-premium-danger/40">
+            <span className="text-2xl">{strategyData.status === 'not_found' ? '⚖️' : '⚠️'}</span>
+          </div>
+          <div className="text-center max-w-2xl space-y-3">
+            <h3 className="text-xl font-black text-white uppercase tracking-tight">
+              {strategyData.status === 'not_found' ? 'Mercado muy Ajustado para ese Objetivo' : 'Fallo en Sincronización'}
+            </h3>
+            <p className="text-gray-300 text-sm leading-relaxed">
+              {strategyData.status === 'not_found'
+                ? `Para ganar ${targetVal}% neto con ${opCost.toFixed(2)}% de costos, tendrías que ubicarte más allá del anuncio #${strategyData.max_positions_scanned || 50}, donde casi no hay rotación.`
+                : strategyData.message || 'No se pudo conectar con el motor de cálculo táctico.'}
+            </p>
+            {strategyData.status === 'not_found' && (
+              <div className="p-3.5 bg-white/5 rounded-xl border border-white/10 text-xs text-gray-300">
+                💡 <strong className="text-white">Consejo práctico:</strong> Prueba reducir tu ganancia deseada, usar el preset <strong>Bybit Maker (0.00%)</strong> o esperar a la ventana de margen amplio (22:00–06:59 UTC-5).
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3 justify-center">
+            <button
+              type="button"
+              onClick={() => setTargetVal(Number(Math.max(0.1, targetVal - 0.1).toFixed(2)))}
+              className="px-6 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl text-xs font-bold text-white transition-all"
             >
-                {copied ? '✓ Precios Copiados' : 'Copiar Precios Sugeridos'}
+              Bajar objetivo a {Math.max(0.1, targetVal - 0.1).toFixed(1)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-6 py-2.5 bg-premium-danger/80 hover:bg-premium-danger text-white rounded-xl text-xs font-bold transition-all"
+            >
+              Reintentar
             </button>
           </div>
-      </div>
+        </div>
+      ) : (
+        <>
+          {/* Tabla Estilo Exchange Mirror */}
+          <div className="glass-card overflow-hidden border-white/10 bg-white/3 shadow-xl">
+            <div className="px-5 py-3.5 bg-[#131314]/80 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                Libro Competitivo alrededor de tu Posición (#{result.recommended_pos})
+              </span>
+              <span className="text-[11px] text-gray-400">
+                La fila resaltada en azul marca tu punto sugerido de publicación.
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-[#131314]/60">
+                  <tr className="border-b border-white/10">
+                    <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-wider text-center">Pos</th>
+                    <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-wider">Compra (Merchant Vende)</th>
+                    <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-wider">Spread Neto</th>
+                    <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-wider text-right pr-6">Venta (Merchant Compra)</th>
+                    <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-wider">Ganancia (x{multiplier})</th>
+                    <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-wider">Referencia</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <AnimatePresence mode="popLayout">
+                    {marketBlock.map((item) => {
+                      const profit = ((amount * item.metrics.net_spread) / 100) * multiplier;
+                      return (
+                        <motion.tr
+                          key={item.pos}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          className={`border-b border-white/5 transition-colors hover:bg-white/5 ${
+                            item.is_target ? 'bg-premium-accent/15 border-l-4 border-l-premium-accent font-bold' : ''
+                          }`}
+                        >
+                          <td className="p-4 text-center">
+                            <span className={`text-xs font-black font-mono ${item.is_target ? 'text-premium-accent' : 'text-gray-400'}`}>
+                              #{item.pos}
+                            </span>
+                          </td>
+
+                          <td className="p-4">
+                            <div className="flex flex-col">
+                              <span className={`text-sm sm:text-base font-black tracking-tight ${item.is_target ? 'text-premium-accent' : 'text-white'}`}>
+                                {item.buy.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                              <span
+                                title={item.buy.merchant}
+                                className="text-[10px] font-semibold text-gray-400 truncate max-w-[160px]"
+                              >
+                                {item.buy.merchant}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="p-4">
+                            <div className="flex flex-col">
+                              <span className={`text-xs font-black ${item.metrics.net_spread > 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
+                                {item.metrics.net_spread > 0 ? '🟩' : '🟥'} {item.metrics.net_spread.toFixed(2)}% NETO
+                              </span>
+                              <span className="text-[10px] text-gray-400 font-mono">
+                                Bruto: {item.metrics.gross_spread.toFixed(2)}%
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="p-4">
+                            <div className="flex flex-col text-right pr-2">
+                              <span className={`text-sm font-mono ${item.is_target ? 'text-white font-bold' : 'text-gray-300'}`}>
+                                {item.sell.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                              <span
+                                title={item.sell.merchant}
+                                className={`text-[10px] font-semibold truncate max-w-[160px] ml-auto ${
+                                  item.is_target ? 'text-premium-accent' : 'text-gray-500'
+                                }`}
+                              >
+                                {item.sell.merchant}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="p-4">
+                            <div className="flex flex-col">
+                              <span className={`text-sm sm:text-base font-black ${profit >= 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
+                                {profit >= 0 ? '+' : ''}
+                                {profit.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                              </span>
+                              <span className="text-[10px] text-gray-500 font-mono">{currency}</span>
+                            </div>
+                          </td>
+
+                          <td className="p-4">
+                            <span
+                              className={`text-[10px] font-black px-2.5 py-1 rounded border ${
+                                item.is_target
+                                  ? 'border-premium-accent text-premium-accent bg-premium-accent/10'
+                                  : 'border-white/10 text-gray-400'
+                              }`}
+                            >
+                              {item.is_target ? 'TU PUNTO' : 'COMPETENCIA'}
+                            </span>
+                          </td>
+                        </motion.tr>
+                      );
+                    })}
+                  </AnimatePresence>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Resumen táctico Final */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 sm:p-8 glass-card border-l-4 border-l-premium-success bg-gradient-to-r from-emerald-500/5 to-transparent">
+            <div className="flex flex-col gap-3">
+              <h3 className="text-xs font-black text-white uppercase tracking-widest opacity-90">
+                Resumen de Supervivencia (Objetivo {targetVal}%)
+              </h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex flex-col">
+                  <span className="text-[10px] text-gray-400 font-bold uppercase">Spread Bruto en POS #{result.recommended_pos}</span>
+                  <span className="text-base font-bold text-white">{result.actual_gross_spread.toFixed(2)}%</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[10px] text-gray-400 font-bold uppercase">Costos Descontados</span>
+                  <span className="text-base font-bold text-premium-danger">-{Number(opCost).toFixed(2)}%</span>
+                </div>
+                <div className="flex flex-col col-span-2 border-t border-white/10 pt-3">
+                  <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Diagnóstico</span>
+                  <span className={`text-lg font-black ${result.actual_net_spread > 0 ? 'text-premium-success' : 'text-premium-danger'}`}>
+                    {result.actual_net_spread > 0 ? '✅ RENTABILIDAD CONFIRMADA' : '❌ ZONA DE PÉRDIDA'} ({result.actual_net_spread.toFixed(2)}% NETO)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between items-start md:items-end gap-5">
+              <div className="md:text-right">
+                <span className="text-[11px] font-bold text-premium-accent uppercase tracking-wider block mb-1">
+                  Cash Proyectado ({multiplier} {multiplier === 1 ? 'ciclo' : 'ciclos'})
+                </span>
+                <span className="text-3xl sm:text-4xl font-black text-white tracking-tighter">
+                  {projectedProfit.toLocaleString(undefined, { maximumFractionDigits: 0 })}{' '}
+                  <span className="text-sm text-gray-400 font-mono">{currency}</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                className={`w-full md:w-auto px-8 py-3.5 text-white text-xs font-black uppercase tracking-widest rounded-xl shadow-xl hover:scale-[1.02] active:scale-95 transition-all ${
+                  copied ? 'bg-premium-success' : 'bg-premium-accent'
+                }`}
+                onClick={handleCopySuggestedPrices}
+              >
+                {copied ? '✓ Precios Copiados' : '📋 Copiar Precios Sugeridos'}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };
