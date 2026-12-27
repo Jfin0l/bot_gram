@@ -42,3 +42,15 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* Indicador de pestaña activa por forma/borde además de color (WCAG 1.4.1) */
+.fm-tab {
+  position: relative;
+}
+
+.fm-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  border-block-end: 3px solid #3b82f6;
+}
