@@ -931,25 +931,29 @@ async def cmd_tier(update, context):
 @rate_limited("/auto")
 async def cmd_auto(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
-    Agenda una tarea automática: /auto [comando] [opciones] [intervalo_minutos]
-    Ejemplo: /auto spread ves 60
+    Agenda una tarea automática periódica o una alerta condicional de spread neto.
+    Ejemplos:
+      - Periódico:    /auto tasa 30 | /auto spread ves 60 | /auto volume 30
+      - Condicional:  /auto spread > 0.9 15 | /auto spread ves > 0.9 15
     """
     user_id = str(update.effective_user.id)
     args = context.args
     
     if len(args) < 2:
         await update.message.reply_html(
-            "<b>Uso correcto:</b> <code>/auto [comando] [opciones...] [minutos]</code>\n\n"
+            "<b>Uso correcto:</b>\n"
+            "• Periódico: <code>/auto [comando] [opciones...] [minutos]</code>\n"
+            "• Alerta condicional: <code>/auto spread &gt; [umbral%] [minutos]</code>\n\n"
             "Ejemplos:\n"
+            "• <code>/auto tasa 30</code>\n"
             "• <code>/auto spread ves 60</code>\n"
-            "• <code>/auto volume 30</code>\n"
+            "• <code>/auto spread &gt; 0.9 15</code> <i>(solo avisa si spread neto &gt; 0.9%)</i>\n"
             "• <code>/auto depth muro 45</code>\n\n"
-            "<i>Mínimo: 30 minutos.</i>"
+            "<i>Mínimo: 30 min (periódico) | 5 min (alerta condicional).</i>"
         )
         return
 
     try:
-        # Extraer minutos (último argumento)
         try:
             interval = int(args[-1])
             cmd_args = args[:-1]
@@ -958,21 +962,34 @@ async def cmd_auto(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         command = cmd_args[0].lower()
-        options = " ".join(cmd_args[1:])
+        options = " ".join(cmd_args[1:]).strip()
         
-        # Validar comando soportado
-        from services.users.autos import HANDLERS
+        from services.users.autos import HANDLERS, parse_conditional_spread
         if command not in HANDLERS:
             await update.message.reply_html(f"❌ Comando no soportado. Disponibles: {', '.join(HANDLERS.keys())}")
             return
 
-        # Validar intervalo mínimo
-        from core.app_config import AUTOMATION_MIN_MINUTES
-        if interval < AUTOMATION_MIN_MINUTES:
-            await update.message.reply_text(f"❌ El intervalo mínimo es de {AUTOMATION_MIN_MINUTES} minutos.")
+        cond_threshold = None
+        if command == "spread":
+            cond_threshold, extra_tokens = parse_conditional_spread(options)
+            if ">" in options and cond_threshold is None:
+                await update.message.reply_html(
+                    "❌ Umbral inválido. Usa: <code>/auto spread &gt; 0.9 15</code>"
+                )
+                return
+            if cond_threshold is not None:
+                if cond_threshold <= 0 or cond_threshold > 25:
+                    await update.message.reply_text("❌ El umbral de spread neto debe estar entre 0.01% y 25%.")
+                    return
+                prefix = " ".join(extra_tokens).strip()
+                options = f"{prefix} > {cond_threshold:g}".strip()
+
+        from core.app_config import AUTOMATION_MIN_MINUTES, AUTOMATION_CONDITIONAL_MIN_MINUTES
+        min_interval = AUTOMATION_CONDITIONAL_MIN_MINUTES if cond_threshold is not None else AUTOMATION_MIN_MINUTES
+        if interval < min_interval:
+            await update.message.reply_text(f"❌ El intervalo mínimo para este modo es de {min_interval} minutos.")
             return
 
-        # Validar límites según tier
         from core import user_db, app_config
         tier = user_db.get_user_tier(user_id)
         current_tasks = user_db.get_user_tasks(user_id)
@@ -986,10 +1003,8 @@ async def cmd_auto(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-        # Guardar en DB
         task_id = user_db.add_scheduled_task(user_id, command, options, interval)
         
-        # Agendar en memoria
         from services.users.autos import add_auto_job
         task_dict = {
             'id': task_id,
@@ -1000,12 +1015,19 @@ async def cmd_auto(update: Update, context: ContextTypes.DEFAULT_TYPE):
         }
         add_auto_job(context.bot, task_dict)
 
-        await update.message.reply_html(
-            f"✅ <b>Automatización creada con éxito (ID: #{task_id})</b>\n\n"
-            f"• Comando: <code>/{command} {options}</code>\n"
-            f"• Frecuencia: Cada {interval} minutos.\n"
-            f"• Próxima ejecución: En T+{interval} min."
-        )
+        if cond_threshold is not None:
+            await update.message.reply_html(
+                f"✅ <b>Alerta condicional creada (ID: #{task_id})</b>\n\n"
+                f"• Condición: <b>Spread Neto &gt; {cond_threshold:.2f}%</b> (descontando comisiones/costos)\n"
+                f"• Evaluación: Cada <b>{interval} min</b> (solo te avisa si se cumple el umbral)."
+            )
+        else:
+            await update.message.reply_html(
+                f"✅ <b>Automatización creada con éxito (ID: #{task_id})</b>\n\n"
+                f"• Comando: <code>/{command} {options}</code>\n"
+                f"• Frecuencia: Cada {interval} minutos.\n"
+                f"• Próxima ejecución: En T+{interval} min."
+            )
 
     except Exception as e:
         logger.exception("Error en cmd_auto")
@@ -1013,9 +1035,10 @@ async def cmd_auto(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 @rate_limited("/my_autos")
 async def cmd_my_autos(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Lista las automatizaciones activas del usuario."""
+    """Lista las automatizaciones activas del usuario (periódicas y condicionales)."""
     user_id = str(update.effective_user.id)
     from core import user_db
+    from services.users.autos import parse_conditional_spread
     tasks = user_db.get_user_tasks(user_id)
     
     if not tasks:
@@ -1025,10 +1048,20 @@ async def cmd_my_autos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lines = ["📋 <b>MIS AUTOMATIZACIONES</b>", ""]
     for t in tasks:
         last = t['last_run'][:16].replace('T', ' ') if t['last_run'] else "Nunca"
+        threshold = None
+        if t['command'] == 'spread':
+            threshold, _ = parse_conditional_spread(t['options'])
+        if threshold is not None:
+            mode_label = f"🎯 <b>Alerta Condicional</b> (Spread Neto &gt; {threshold:.2f}%)"
+        else:
+            mode_label = "🔁 <b>Reporte Periódico</b>"
+
+        opts_display = f" {t['options']}" if t['options'] else ""
         lines.append(
-            f"🆔 <b>#{t['id']}</b>: <code>/{t['command']} {t['options'] or ''}</code>\n"
-            f"• Intervalo: {t['interval_minutes']} min | Última vez: {last}\n"
-            f"• Acciones: /stop_auto_{t['id']}\n"
+            f"🆔 <b>#{t['id']}</b> — {mode_label}\n"
+            f"• Regla: <code>/{t['command']}{opts_display}</code>\n"
+            f"• Evaluación: cada {t['interval_minutes']} min | Último aviso: {last}\n"
+            f"• Cancelar: /stop_auto_{t['id']}\n"
         )
     
     await update.message.reply_html("\n".join(lines))

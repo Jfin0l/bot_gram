@@ -38,12 +38,53 @@ DEFAULT_TZ = os.getenv("DEFAULT_TZ", "America/Bogota")
 
 # Configuración del sistema de automatización /auto
 AUTOMATION_MIN_MINUTES = _env_int("AUTO_MIN_INTERVAL", 30)
+AUTOMATION_CONDITIONAL_MIN_MINUTES = _env_int("AUTO_CONDITIONAL_MIN_INTERVAL", 5)
 AUTOMATION_MAX_TASKS = {
     "FREE": _env_int("AUTO_MAX_FREE", 1),
     "PRO": _env_int("AUTO_MAX_PRO", 3),
     "WHALE": _env_int("AUTO_MAX_WHALE", 10),
     "ADMIN": 999
 }
+
+
+def get_exchange_fee_config(exchange: str = "binance") -> Dict[str, float]:
+    """Retorna las comisiones maker/taker y round-trip (%) configuradas por exchange."""
+    ex = (exchange or "binance").strip().lower()
+    if ex == "binance":
+        maker = _env_float("BINANCE_MAKER_FEE_PCT", 0.16)
+        taker = _env_float("BINANCE_TAKER_FEE_PCT", 0.16)
+        default_rt = round(maker + taker, 4)
+        roundtrip = _env_float("BINANCE_DEFAULT_FEE_PCT", default_rt)
+        return {"maker_pct": maker, "taker_pct": taker, "roundtrip_pct": roundtrip}
+    if ex == "bybit":
+        maker = _env_float("BYBIT_MAKER_FEE_PCT", 0.0)
+        taker = _env_float("BYBIT_TAKER_FEE_PCT", 0.0)
+        default_rt = round(maker + taker, 4)
+        roundtrip = _env_float("BYBIT_DEFAULT_FEE_PCT", default_rt)
+        return {"maker_pct": maker, "taker_pct": taker, "roundtrip_pct": roundtrip}
+    return {"maker_pct": 0.16, "taker_pct": 0.16, "roundtrip_pct": 0.32}
+
+
+def resolve_effective_cost_pct(user_cost_pct: float, exchange: str = "binance") -> tuple[float, str]:
+    """Resuelve el costo operativo efectivo (%).
+
+    Nunca asume 0.0% por defecto en Binance: si el usuario no configuró un costo
+    personalizado (> 0), aplica las comisiones reales maker/taker configuradas.
+    """
+    try:
+        user_val = float(user_cost_pct or 0.0)
+    except (TypeError, ValueError):
+        user_val = 0.0
+
+    fees = get_exchange_fee_config(exchange)
+    if user_val > 0.0:
+        return user_val, "costo operativo personalizado"
+    if fees["roundtrip_pct"] > 0.0:
+        return (
+            fees["roundtrip_pct"],
+            f"comisión por defecto {exchange.upper()} (maker {fees['maker_pct']:.2f}% + taker {fees['taker_pct']:.2f}%)",
+        )
+    return 0.0, f"comisión base {exchange.upper()} (0.00%)"
 
 
 # Detector defaults. These are intentionally simple threshold-based configs.

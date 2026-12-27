@@ -487,3 +487,123 @@ def test_spread_menu_and_interactive_semana_callback(monkeypatch):
     assert "ANÁLISIS AVANZADO" in bot_v5.sent[0]["text"]
 
 
+def test_conditional_auto_spread_alert_threshold_and_tasa_compat(monkeypatch):
+    """Verifica /auto spread > 0.9 15: silencio bajo umbral, alerta al superarlo y compatibilidad de /auto tasa 30."""
+    from types import SimpleNamespace
+    import core.ram_window as ram_window_mod
+    from core.ram_window import RamWindow
+    from core import user_db as core_user_db
+    from services.users import autos as autos_mod
+    from services.telegram.handlers import commands as cmd_mod
+
+    class _FakeBot:
+        def __init__(self):
+            self.sent = []
+
+        async def send_message(self, chat_id, text, **kwargs):
+            self.sent.append({"chat_id": chat_id, "text": text, "kwargs": kwargs})
+
+    class _FakeMsg:
+        def __init__(self, text=""):
+            self.text = text
+            self.replies = []
+
+        async def reply_html(self, text, **kwargs):
+            self.replies.append(text)
+
+        async def reply_text(self, text, **kwargs):
+            self.replies.append(text)
+
+    def _ads(sell_price, gross_pct):
+        buy_price = sell_price * (1.0 + gross_pct / 100.0)
+        out = []
+        for i in range(5):
+            out.append({"price": buy_price, "quantity": 5000.0, "merchant_name": f"mb{i}", "side": "buy", "id": f"mb{i}"})
+            out.append({"price": sell_price, "quantity": 5000.0, "merchant_name": f"ms{i}", "side": "sell", "id": f"ms{i}"})
+        return out
+
+    monkeypatch.setattr(core_user_db, "get_user_currency", lambda uid: "COP")
+    monkeypatch.setattr(core_user_db, "get_user_exchange", lambda uid: "binance")
+    monkeypatch.setattr(core_user_db, "get_user_operational_cost", lambda uid: 0.0)
+    monkeypatch.setenv("BINANCE_MAKER_FEE_PCT", "0.16")
+    monkeypatch.setenv("BINANCE_TAKER_FEE_PCT", "0.16")
+    monkeypatch.delenv("BINANCE_DEFAULT_FEE_PCT", raising=False)
+
+    last_runs = []
+    monkeypatch.setattr(core_user_db, "update_task_last_run", lambda tid: last_runs.append(tid))
+
+    # 1. Spread bruto 1.10% - 0.32% comisiones = 0.78% <= 0.90% -> NO envía mensaje
+    rw_low = RamWindow(window_seconds=3600)
+    rw_low.append_snapshot("BINANCE_USDT-COP", _ads(4000.0, 1.10), timestamp=datetime.now(timezone.utc))
+    monkeypatch.setattr(ram_window_mod, "_GLOBAL_WINDOW", rw_low)
+
+    bot = _FakeBot()
+    assert asyncio.run(autos_mod._run_scheduled_job(bot, "42", "spread", "> 0.9", 101)) is False
+    assert bot.sent == []
+    assert last_runs == []
+
+    # 2. Spread bruto 1.40% - 0.32% comisiones = 1.08% > 0.90% -> SÍ envía mensaje
+    rw_high = RamWindow(window_seconds=3600)
+    rw_high.append_snapshot("BINANCE_USDT-COP", _ads(4000.0, 1.40), timestamp=datetime.now(timezone.utc))
+    monkeypatch.setattr(ram_window_mod, "_GLOBAL_WINDOW", rw_high)
+
+    assert asyncio.run(autos_mod._run_scheduled_job(bot, "42", "spread", "> 0.9", 101)) is True
+    assert len(bot.sent) == 1
+    assert "ALERTA INTELIGENTE DE SPREAD NETO" in bot.sent[0]["text"]
+    assert "1.08%" in bot.sent[0]["text"]
+    assert last_runs == [101]
+
+    # 3. Registro de /auto spread > 0.9 15, /auto tasa 30 y listado en /my_autos
+    monkeypatch.setattr("services.users.manager.check_daily_limits", lambda uid: (True, "VIP"))
+    monkeypatch.setattr("services.users.manager.log_usage", lambda *a, **k: None)
+    monkeypatch.setattr(core_user_db, "get_user_tier", lambda uid: "PRO")
+    monkeypatch.setattr(autos_mod, "add_auto_job", lambda b, t: None)
+
+    m1 = _FakeMsg("/auto spread > 0.9 15")
+    asyncio.run(cmd_mod.cmd_auto(
+        SimpleNamespace(message=m1, effective_chat=SimpleNamespace(id=777), effective_user=SimpleNamespace(id=777)),
+        SimpleNamespace(args=["spread", ">", "0.9", "15"], bot=bot, application=None),
+    ))
+    assert "Alerta condicional creada" in m1.replies[-1]
+
+    m2 = _FakeMsg("/auto tasa 30")
+    asyncio.run(cmd_mod.cmd_auto(
+        SimpleNamespace(message=m2, effective_chat=SimpleNamespace(id=777), effective_user=SimpleNamespace(id=777)),
+        SimpleNamespace(args=["tasa", "30"], bot=bot, application=None),
+    ))
+    assert "Automatización creada" in m2.replies[-1]
+
+    m3 = _FakeMsg("/my_autos")
+    asyncio.run(cmd_mod.cmd_my_autos(
+        SimpleNamespace(message=m3, effective_chat=SimpleNamespace(id=777), effective_user=SimpleNamespace(id=777)),
+        SimpleNamespace(args=[], bot=bot, application=None),
+    ))
+    assert "Alerta Condicional" in m3.replies[-1]
+    assert "Reporte Periódico" in m3.replies[-1]
+    assert "/tasa" in m3.replies[-1]
+
+
+def test_ai_prompt_enforces_binance_fees_and_rotation_priority(monkeypatch):
+    """Verifica que el system prompt de /ia nunca asuma 0.0% en Binance y respete AI_ENABLED=false."""
+    from services.ai.builder import AIContextBuilder
+    from services.ai.orchestrator import AIEngine
+
+    monkeypatch.setattr("services.ai.builder.get_user_exchange", lambda uid: "binance")
+    monkeypatch.setenv("BINANCE_MAKER_FEE_PCT", "0.16")
+    monkeypatch.setenv("BINANCE_TAKER_FEE_PCT", "0.16")
+    monkeypatch.delenv("BINANCE_DEFAULT_FEE_PCT", raising=False)
+
+    payload = AIContextBuilder.build_payload("¿Es rentable operar ahora en Binance?", "555", cost=0.0)
+    sys_prompt = payload["system"]
+    assert "0.32%" in sys_prompt
+    assert "Costo Operativo Efectivo a descontar: 0.32%" in sys_prompt
+    assert "rotación" in sys_prompt.lower()
+    assert "inventario" in sys_prompt.lower()
+
+    monkeypatch.setenv("AI_ENABLED", "false")
+    answer, intent, is_complex = asyncio.run(AIEngine.process_query("¿Compro ahora?", "555", 0.0))
+    assert intent == "ai_disabled"
+    assert is_complex is False
+    assert "mantenimiento" in answer.lower()
+
+

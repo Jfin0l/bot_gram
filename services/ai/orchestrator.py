@@ -2,7 +2,7 @@ import logging
 from services.ai.preprocessor import AIPreprocessor
 from services.ai.router import analyze_intent
 from services.ai.builder import AIContextBuilder
-from services.ai.gemini_client import get_analyst
+from services.ai.gemini_client import AI_MAINTENANCE_MESSAGE, get_analyst, is_ai_enabled
 from services.ai.postprocessor import AIPostprocessor
 
 logger = logging.getLogger(__name__)
@@ -14,6 +14,9 @@ class AIEngine:
         Orquesta el flujo de ejecución end-to-end de la IA.
         Retorna: (respuesta_texto, intent, is_complex)
         """
+        if not is_ai_enabled():
+            return (AI_MAINTENANCE_MESSAGE, "ai_disabled", False)
+
         # 1. Preprocesamiento (Ajuste de Query y Detección Override Costo)
         clean_query, cost = AIPreprocessor.parse(query_text, default_cost)
         
