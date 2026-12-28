@@ -1,12 +1,11 @@
-import sqlite3
 import html
 import json
 from datetime import datetime, timedelta, timezone
-from core.user_db import DB_PATH
+from core.user_db import get_db_connection
 
 def generate_cso_report(mode: str = "resumen", target_id: str = None) -> str:
     """Genera reportes especializados para el CSO (Director de Estrategia)."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_db_connection()
     cur = conn.cursor()
     
     now = datetime.now(timezone.utc)
@@ -31,8 +30,6 @@ def generate_cso_report(mode: str = "resumen", target_id: str = None) -> str:
         import logging
         logging.getLogger(__name__).exception("Error en generate_cso_report")
         return f"⚠️ Error generando reporte CSO ({mode}): {html.escape(str(e))}"
-    finally:
-        conn.close()
 
 def _generate_resumen_report(cur, week_ago) -> str:
     # 1. Usuarios recurrentes
@@ -177,66 +174,132 @@ def _generate_market_report(cur, week_ago) -> str:
     return "\n".join(lines)
 
 def _generate_top_users_report(cur, week_ago) -> str:
-    """Genera ranking de los 10 usuarios más activos de la semana."""
+    """Genera resumen de actividad beta (Telegram + Web) de los usuarios más activos de la semana."""
     cur.execute('''
-        SELECT user_id, COUNT(*) as count 
-        FROM bot_usage_logs 
+        SELECT
+            user_id,
+            SUM(CASE WHEN command LIKE 'WEB:%' THEN 0 ELSE 1 END) as tg_count,
+            SUM(CASE WHEN command LIKE 'WEB:%' THEN 1 ELSE 0 END) as web_count,
+            COUNT(*) as total_count
+        FROM bot_usage_logs
         WHERE timestamp >= ? AND result NOT IN ('BANNED', 'LIMIT_USER', 'USER_LIMIT_REACHED')
-        GROUP BY user_id 
-        ORDER BY count DESC 
-        LIMIT 10
+        GROUP BY user_id
+        ORDER BY total_count DESC
+        LIMIT 15
     ''', (week_ago,))
     rows = cur.fetchall()
-    
+
     if not rows:
         return "⚠️ No se detectó actividad de usuarios en los últimos 7 días."
 
-    lines = ["🏆 <b>TOP 10 USUARIOS MÁS ACTIVOS (7d)</b>", ""]
-    lines.append("<code>Pos  User ID         Consultas</code>")
-    lines.append("<code>---  --------------  ---------</code>")
-    
-    for i, (uid, count) in enumerate(rows, 1):
-        # Truncar ID si es muy largo para la tabla
+    # Top comandos en Telegram (excluyendo eventos WEB:)
+    cur.execute('''
+        SELECT command, COUNT(*) as c
+        FROM bot_usage_logs
+        WHERE timestamp >= ?
+          AND command NOT LIKE 'WEB:%'
+          AND result NOT IN ('BANNED', 'LIMIT_USER', 'USER_LIMIT_REACHED')
+        GROUP BY command
+        ORDER BY c DESC
+        LIMIT 5
+    ''', (week_ago,))
+    top_tg_cmds = cur.fetchall()
+
+    # Top endpoints en Web
+    cur.execute('''
+        SELECT command, COUNT(*) as c
+        FROM bot_usage_logs
+        WHERE timestamp >= ?
+          AND command LIKE 'WEB:%'
+        GROUP BY command
+        ORDER BY c DESC
+        LIMIT 5
+    ''', (week_ago,))
+    top_web_cmds = cur.fetchall()
+
+    lines = ["🏆 <b>ACTIVIDAD DE USUARIOS BETA (7d)</b>", ""]
+    lines.append("<code>Pos  User ID         TG    Web   Total</code>")
+    lines.append("<code>---  --------------  ----  ----  -----</code>")
+
+    for i, (uid, tg_c, web_c, total_c) in enumerate(rows, 1):
         display_id = str(uid)[:14]
-        lines.append(f"<code>{i:2d}.  {display_id:<14}  {count:>9}</code>")
-        
+        lines.append(f"<code>{i:2d}.  {display_id:<14}  {tg_c:>4}  {web_c:>4}  {total_c:>5}</code>")
+
+    if top_tg_cmds:
+        lines.extend(["", "<b>🤖 Top Comandos Telegram (7d):</b>"])
+        for cmd, c in top_tg_cmds:
+            lines.append(f"  └ <code>{html.escape(str(cmd))}</code> ({c})")
+
+    if top_web_cmds:
+        lines.extend(["", "<b>🌐 Top Consultas Web (7d):</b>"])
+        for cmd, c in top_web_cmds:
+            clean_path = str(cmd).replace("WEB:", "", 1)
+            lines.append(f"  └ <code>{html.escape(clean_path)}</code> ({c})")
+
     lines.append("\n💡 Usa <code>/user [ID]</code> para ver el detalle de un usuario específico.")
     return "\n".join(lines)
 
 def _generate_user_detail_report(cur, target_id: str, week_ago) -> str:
     # Info base
-    cur.execute("SELECT currency, exchange, tier FROM user_preferences WHERE user_id = ?", (target_id,))
+    cur.execute("SELECT currency, exchange, tier, web_token FROM user_preferences WHERE user_id = ?", (target_id,))
     pref = cur.fetchone()
-    
-    # Actividad
+
+    # Actividad separada Telegram vs Web
     cur.execute('''
-        SELECT COUNT(*), COUNT(DISTINCT substr(timestamp, 1, 10)) 
+        SELECT
+            SUM(CASE WHEN command LIKE 'WEB:%' THEN 0 ELSE 1 END) as tg_reqs,
+            SUM(CASE WHEN command LIKE 'WEB:%' THEN 1 ELSE 0 END) as web_reqs,
+            COUNT(DISTINCT substr(timestamp, 1, 10)) as days_active
         FROM bot_usage_logs WHERE user_id = ? AND timestamp >= ?
     ''', (target_id, week_ago))
-    total_reqs, days_active = cur.fetchone()
-    
-    # Comandos favoritos
+    row = cur.fetchone()
+    tg_reqs = row[0] or 0
+    web_reqs = row[1] or 0
+    days_active = row[2] or 0
+    total_reqs = tg_reqs + web_reqs
+
+    # Comandos favoritos en Telegram
     cur.execute('''
-        SELECT command, COUNT(*) as c FROM bot_usage_logs 
-        WHERE user_id = ? AND timestamp >= ? GROUP BY command ORDER BY c DESC LIMIT 3
+        SELECT command, COUNT(*) as c FROM bot_usage_logs
+        WHERE user_id = ? AND timestamp >= ? AND command NOT LIKE 'WEB:%'
+        GROUP BY command ORDER BY c DESC LIMIT 5
     ''', (target_id, week_ago))
-    fav_cmds = cur.fetchall()
+    fav_tg_cmds = cur.fetchall()
+
+    # Endpoints favoritos en Web
+    cur.execute('''
+        SELECT command, COUNT(*) as c FROM bot_usage_logs
+        WHERE user_id = ? AND timestamp >= ? AND command LIKE 'WEB:%'
+        GROUP BY command ORDER BY c DESC LIMIT 5
+    ''', (target_id, week_ago))
+    fav_web_cmds = cur.fetchall()
 
     if not total_reqs and not pref:
-        return f"❓ Usuario <b>{target_id}</b> no encontrado en los registros de la semana."
+        return f"❓ Usuario <b>{html.escape(str(target_id))}</b> no encontrado en los registros de la semana."
 
+    has_web_token = bool(pref and len(pref) > 3 and pref[3])
     lines = [
-        f"👤 <b>CSO: PERFIL DE USUARIO</b>",
-        f"• ID: <code>{target_id}</code>",
+        "👤 <b>CSO: PERFIL DE USUARIO BETA</b>",
+        f"• ID: <code>{html.escape(str(target_id))}</code>",
         f"• Tier: <b>{pref[2] if pref else 'FREE'}</b>",
         f"• Preferencias: {pref[1] if pref else 'Binance'} | {pref[0] if pref else 'COP'}",
+        f"• Token Web: {'✅ Activo' if has_web_token else '— Sin generar'}",
         "",
         "<b>📊 Actividad (7d)</b>",
-        f"• Consultas totales: {total_reqs}",
-        f"• Días activo: {days_active}",
-        "• Top Comandos:",
+        f"• Comandos Telegram: <b>{tg_reqs}</b>",
+        f"• Consultas Web: <b>{web_reqs}</b>",
+        f"• Total interacciones: <b>{total_reqs}</b> ({days_active} día(s) activo)",
     ]
-    for cmd, c in fav_cmds:
-        lines.append(f"  └ {cmd} ({c})")
-        
+
+    if fav_tg_cmds:
+        lines.append("• Top Comandos Telegram:")
+        for cmd, c in fav_tg_cmds:
+            lines.append(f"  └ <code>{html.escape(str(cmd))}</code> ({c})")
+
+    if fav_web_cmds:
+        lines.append("• Top Consultas Web:")
+        for cmd, c in fav_web_cmds:
+            clean_path = str(cmd).replace("WEB:", "", 1)
+            lines.append(f"  └ <code>{html.escape(clean_path)}</code> ({c})")
+
     return "\n".join(lines)

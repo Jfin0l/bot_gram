@@ -91,6 +91,9 @@ async def cmd_start(update, context):
             InlineKeyboardButton("🧪 Microestructura", callback_data="menu_market")
         ],
         [
+            InlineKeyboardButton("🌐 Acceso Web (Dashboard)", callback_data="run_web")
+        ],
+        [
             InlineKeyboardButton("⚙️ Configurar Bot", callback_data="config_main"),
             InlineKeyboardButton("❓ Ayuda / Help", callback_data="menu_help")
         ]
@@ -163,6 +166,7 @@ async def cmd_help(update, context):
         "📚 <b>CENTRO DE AYUDA — FASTMONEY TERMINAL v5.0</b>\n\n"
         "⚡ <b>OPERATIVA DIARIA</b>\n"
         "• <code>/start</code> — Dashboard P2P interactivo y teclado rápido.\n"
+        "• <code>/web</code> — Enlace directo y clave personal para el Dashboard Web.\n"
         "• <code>/TASA [exchange]</code> — Tasas oficiales (Mediana Profunda).\n"
         "• <code>/COP</code> | <code>/VES</code> | <code>/CLP</code> | <code>/ARS</code> — Resumen rápido por fiat.\n"
         "• <code>/ARBITRAJE [exchange]</code> — Eficiencia del corredor COP/VES.\n"
@@ -610,13 +614,11 @@ async def cmd_cso(update, context):
     mode = context.args[0].lower() if context.args else "resumen"
     target_id = context.args[1] if len(context.args) > 1 else None
 
-    # Si se usa /user [id], redirigimos a mode="user" y target_id = args[0]
-    if update.message.text.startswith('/user'):
-        if not context.args:
-            await update.message.reply_html("ℹ️ Uso: <code>/user [user_id]</code>")
-            return
+    # Si se usa /user [id], redirigimos a mode="user" (sin args -> resumen global de usuarios beta)
+    msg_text = getattr(getattr(update, "message", None), "text", "") or ""
+    if msg_text.startswith('/user'):
         mode = "user"
-        target_id = context.args[0]
+        target_id = context.args[0] if context.args else None
 
     from services.analytics.usage import generate_cso_report
     await context.bot.send_message(chat_id=update.effective_chat.id, text=f"⏳ Generando reporte CSO ({mode})...")
@@ -827,6 +829,7 @@ async def cb_menu_router(update, context):
             [InlineKeyboardButton("📊 Spreads & Bancos", callback_data="menu_spread"), InlineKeyboardButton("💼 Tasas & Fiat", callback_data="menu_fiat")],
             [InlineKeyboardButton("📈 Volumen & Flujo", callback_data="menu_volume"), InlineKeyboardButton("🧱 Profundidad/Muros", callback_data="menu_depth")],
             [InlineKeyboardButton("👤 Intel de Merchants", callback_data="menu_merchant"), InlineKeyboardButton("🧪 Microestructura", callback_data="menu_market")],
+            [InlineKeyboardButton("🌐 Acceso Web (Dashboard)", callback_data="run_web")],
             [InlineKeyboardButton("⚙️ Configurar Bot", callback_data="config_main"), InlineKeyboardButton("❓ Ayuda / Help", callback_data="menu_help")]
         ]
         if str(update.effective_chat.id) == str(OWNER_ID):
@@ -861,6 +864,107 @@ async def cb_run_command(update, context):
     elif base_cmd == "ars": await cmd_ars(update, context)
     elif base_cmd == "tasa": await cmd_tasa(update, context)
     elif base_cmd == "market": await cmd_market(update, context)
+    elif base_cmd == "web": await cmd_web(update, context)
+
+
+def _resolve_web_public_url() -> str:
+    """Resuelve la URL pública del dashboard web usando WEB_PUBLIC_URL o fallbacks de entorno."""
+    from urllib.parse import urlparse
+
+    explicit = os.getenv("WEB_PUBLIC_URL", "").strip().rstrip("/")
+    if explicit:
+        return explicit
+
+    port = os.getenv("API_PORT", "8000").strip() or "8000"
+    for env_key in ("VPS_PUBLIC_IP", "PUBLIC_IP"):
+        raw_ip = os.getenv(env_key, "").strip().rstrip("/")
+        if raw_ip:
+            if raw_ip.startswith(("http://", "https://")):
+                return raw_ip
+            return f"http://{raw_ip}:{port}"
+
+    webhook_url = os.getenv("WEBHOOK_URL", "").strip()
+    if webhook_url:
+        parsed = urlparse(webhook_url)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+
+    api_host = os.getenv("API_HOST", "").strip()
+    host = api_host if api_host and api_host != "0.0.0.0" else "127.0.0.1"
+    return f"http://{host}:{port}"
+
+
+def _build_web_access_message(base_url: str, token: str, rotated: bool = False) -> str:
+    """Construye el mensaje HTML con el enlace de 1 clic y las instrucciones multi-dispositivo."""
+    from urllib.parse import quote
+
+    direct_url = f"{base_url}/?token={quote(token, safe='')}"
+    header = (
+        "🔄 <b>CLAVE WEB ROTADA — FASTMONEY DASHBOARD</b>\n"
+        "<i>Tu clave anterior fue invalidada. Usa este nuevo acceso:</i>\n\n"
+        if rotated
+        else "🌐 <b>ACCESO PERSONAL AL DASHBOARD WEB</b>\n\n"
+    )
+    return (
+        f"{header}"
+        f"🚀 <b>Acceso en 1 clic (sin copiar claves):</b>\n"
+        f"<a href=\"{direct_url}\">{direct_url}</a>\n\n"
+        f"🔑 <b>Tu clave personal (X-API-Key):</b>\n"
+        f"<code>{token}</code>\n\n"
+        "💻 <b>¿Entras desde otro dispositivo (PC/Laptop)?</b>\n"
+        f"1. Abre <code>{base_url}</code> en tu navegador.\n"
+        "2. Toca <b>🔑 Cambiar API Key</b> (o en la ventana inicial de acceso).\n"
+        "3. Pega tu clave personal y pulsa <b>Guardar y Conectar</b>.\n\n"
+        "🛡️ <i>Tu enlace y clave son personales e intransferibles. "
+        "Si necesitas renovarlos, usa <code>/web rotar</code> o el botón inferior.</i>"
+    )
+
+
+async def cmd_web(update, context):
+    """Comando /web [rotar] — Genera o muestra el token personal y enlace directo al Dashboard Web."""
+    from core.user_db import (
+        get_or_create_web_token,
+        is_blacklisted,
+        log_usage,
+        rotate_web_token,
+    )
+    from urllib.parse import quote
+
+    user_id = str(update.effective_user.id)
+    chat_id = update.effective_chat.id
+
+    if is_blacklisted(user_id):
+        return
+
+    args = [str(a).lower() for a in (getattr(context, "args", None) or [])]
+    should_rotate = any(a in ("rotar", "rotate", "nuevo", "new") for a in args)
+
+    token = rotate_web_token(user_id) if should_rotate else get_or_create_web_token(user_id)
+    base_url = _resolve_web_public_url()
+    direct_url = f"{base_url}/?token={quote(token, safe='')}"
+    texto = _build_web_access_message(base_url, token, rotated=should_rotate)
+
+    keyboard = [
+        [InlineKeyboardButton("🌐 Abrir Dashboard Web", url=direct_url)],
+        [InlineKeyboardButton("🔄 Rotar Clave Web", callback_data="web_rotate")],
+    ]
+
+    log_usage(user_id, "/web", "SUCCESS", 0.0, details={"rotated": should_rotate})
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=texto,
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(keyboard),
+        disable_web_page_preview=True,
+    )
+
+
+async def cb_web_rotate(update, context):
+    """Callback para rotar el web_token personal desde el botón inline de /web."""
+    query = update.callback_query
+    await query.answer("Generando nueva clave web...")
+    context.args = ["rotar"]
+    await cmd_web(update, context)
 
 async def cmd_ban(update, context):
     """Comando /ban <user_id> [razon] — Agrega a un usuario a la lista negra (Solo Admin)."""

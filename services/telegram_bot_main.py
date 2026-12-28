@@ -129,6 +129,7 @@ def main():
 
     # Registrar handlers
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("web", cmd_web))
     app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CommandHandler("disclaimer", cmd_disclaimer))
     app.add_handler(CommandHandler("TASA", cmd_tasa))
@@ -167,6 +168,7 @@ def main():
     app.add_handler(CallbackQueryHandler(cb_cso_switch, pattern="^cso_"))
     app.add_handler(CallbackQueryHandler(cb_menu_router, pattern="^menu_"))
     app.add_handler(CallbackQueryHandler(cb_run_command, pattern="^run_"))
+    app.add_handler(CallbackQueryHandler(cb_web_rotate, pattern="^web_rotate$"))
     app.add_handler(CallbackQueryHandler(handle_callback_premium, pattern="^(?:p|d)_"))
     app.add_handler(CallbackQueryHandler(cb_exchange, pattern="^ex_"))
     app.add_handler(CallbackQueryHandler(cb_currency, pattern="^curr_"))

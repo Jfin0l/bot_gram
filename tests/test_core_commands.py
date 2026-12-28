@@ -667,3 +667,81 @@ def test_worker_internal_pulse_authenticates_with_api_key(monkeypatch):
     assert len(body["market_depth"]) == 1
 
 
+def test_web_command_token_auth_and_beta_usage_telemetry(monkeypatch):
+    """Sprint 9: /web genera enlace personal con web_token, autentica API y /user reporta uso Telegram + Web."""
+    from fastapi.testclient import TestClient
+    from api.main import create_app
+    from api.middleware import reset_rate_limits
+    from core import user_db
+    from services.analytics.usage import generate_cso_report
+
+    commands = _import_commands()
+    monkeypatch.setenv("WEB_PUBLIC_URL", "https://dashboard.fastmoney.bot/")
+    monkeypatch.setenv("API_KEY", "master-key-xyz")
+    monkeypatch.setenv("API_RATE_LIMIT_PER_MIN", "100")
+    monkeypatch.setattr(commands, "OWNER_ID", "999999")
+    reset_rate_limits()
+
+    # 1. Ejecutar /web para un usuario nuevo -> genera token y enlace directo
+    update, context = _make_update_and_context(user_id=777001, chat_id=777001)
+    asyncio.run(commands.cmd_web(update, context))
+
+    assert context.bot.send_message.await_count == 1
+    sent_text = context.bot.send_message.await_args.kwargs["text"]
+    token = user_db.get_web_token("777001")
+    assert token is not None and token.startswith("fm_")
+    assert f"https://dashboard.fastmoney.bot/?token={token}" in sent_text
+    assert "otro dispositivo" in sent_text.lower()
+
+    # 2. Verificar botón /web en el menú principal (/start)
+    upd_start, ctx_start = _make_update_and_context(user_id=777001, chat_id=777001)
+    asyncio.run(commands.cmd_start(upd_start, ctx_start))
+    markup = ctx_start.bot.send_message.await_args_list[0].kwargs["reply_markup"]
+    start_callbacks = [btn.callback_data for row in markup.inline_keyboard for btn in row]
+    assert "run_web" in start_callbacks
+
+    # 3. Usar ese web_token contra la API y confirmar registro vinculado al telegram_id
+    app = create_app()
+    client = TestClient(app)
+    r_pulse = client.get(
+        "/api/v3/pulse?pair=USDT-COP&exchange=BINANCE",
+        headers={"X-API-Key": token},
+    )
+    assert r_pulse.status_code == 200
+    r_meta = client.get(
+        "/api/v3/system/pulse-meta",
+        headers={"X-API-Key": token},
+    )
+    assert r_meta.status_code == 200
+
+    # Registrar también un comando adicional de Telegram para el mismo usuario
+    user_db.log_usage("777001", "/spread", "SUCCESS", 0.12)
+
+    # 4. Verificar telemetría en /user (resumen global y detalle por usuario)
+    summary_report = generate_cso_report(mode="user", target_id=None)
+    assert "ACTIVIDAD DE USUARIOS BETA" in summary_report
+    assert "777001" in summary_report
+    assert "/spread" in summary_report
+    assert "/api/v3/pulse" in summary_report
+
+    detail_report = generate_cso_report(mode="user", target_id="777001")
+    assert "Comandos Telegram: <b>2</b>" in detail_report  # /web + /spread
+    assert "Consultas Web: <b>2</b>" in detail_report
+    assert "/api/v3/pulse" in detail_report
+
+    # 5. Invocar /user sin argumentos como OWNER_ID debe entregar el resumen beta
+    upd_admin, ctx_admin = _make_update_and_context(user_id=999999, chat_id=999999)
+    upd_admin.message.text = "/user"
+    asyncio.run(commands.cmd_cso(upd_admin, ctx_admin))
+    admin_msgs = [call.kwargs["text"] for call in ctx_admin.bot.send_message.await_args_list]
+    assert any("ACTIVIDAD DE USUARIOS BETA" in m for m in admin_msgs)
+
+    # 6. Rotar token con /web rotar invalida el token anterior
+    upd_rot, ctx_rot = _make_update_and_context(user_id=777001, chat_id=777001, args=["rotar"])
+    asyncio.run(commands.cmd_web(upd_rot, ctx_rot))
+    new_token = user_db.get_web_token("777001")
+    assert new_token != token
+    assert client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token}).status_code == 401
+    assert client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": new_token}).status_code == 200
+
+
