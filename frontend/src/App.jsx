@@ -1,15 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { useMarketStream, getStoredApiKey, consumeUrlToken, API_KEY_STORAGE_KEY } from './hooks/useMarketStream';
-import MarketGauge from './components/MarketGauge';
-import VolumeFlow from './components/VolumeFlow';
-import DepthWalls from './components/DepthWalls';
 import MerchantLeaderboard from './components/MerchantLeaderboard';
 import BenefitCalculator from './components/BenefitCalculator';
 import QuickHelpGuide from './components/QuickHelpGuide';
+import CommandLab from './components/CommandLab';
 
 const TABS = [
   { id: 'calculator', label: 'Calculadora y Posición', subtitle: '¿En qué posición sale mi anuncio y cuánto gano neto?' },
-  { id: 'radar', label: 'Radar Avanzado (Microestructura)', subtitle: 'MPI, Muros de Liquidez y Flujo Real de Mercado' },
+  { id: 'radar', label: 'Consola Visual (/comandos)', subtitle: 'Mapa de Calor, Depth Chart, Flujo Real y Arbitraje' },
 ];
 
 function App() {
@@ -213,7 +211,7 @@ function App() {
           )}
         </div>
 
-        {/* Pestaña 2: Radar Avanzado (Microestructura) */}
+        {/* Pestaña 2: Consola Visual Interactiva de Comandos */}
         <div
           role="tabpanel"
           id="panel-radar"
@@ -221,62 +219,12 @@ function App() {
           hidden={activeTab !== 'radar'}
         >
           {activeTab === 'radar' && (
-            <div className="flex flex-col gap-8">
-              {/* Leyenda explicativa de los 3 módulos técnicos */}
-              <section
-                aria-label="Leyenda de indicadores de microestructura"
-                className="glass-card p-6 border-white/10 bg-white/5"
-              >
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-white mb-3">
-                  📡 Radar Avanzado — ¿Qué mide cada módulo? ({exchange.toUpperCase()} USDT-{currency})
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-gray-300 leading-relaxed">
-                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/5">
-                    <span className="font-bold text-premium-accent block mb-1">1. MPI (Índice de Pulso de Mercado)</span>
-                    Escala 0–100 que mide qué tan agresiva está la competencia (compresión de spread, cambios de precio y profundidad). Mientras más alto, más guerra de precios.
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/5">
-                    <span className="font-bold text-emerald-400 block mb-1">2. Muros de Liquidez (DepthWalls)</span>
-                    Detecta anuncios con capital anormalmente alto que actúan como techo o piso temporal del precio. Útil para no quedar atrapado detrás de un muro gigante.
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/5">
-                    <span className="font-bold text-amber-400 block mb-1">3. Flujo Real (VolumeFlow)</span>
-                    Mide el volumen que realmente rota (no solo lo publicado) y el Superávit Delta para ver si el mercado está absorbiendo más compras o más ventas.
-                  </div>
-                </div>
-              </section>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10">
-                <div className="flex flex-col gap-8">
-                  <div className="flex flex-col items-start">
-                    <h3 className="text-xs font-black uppercase text-gray-400 tracking-[0.2em] mb-3">
-                      Pulso de Inteligencia (MPI)
-                    </h3>
-                    <MarketGauge mpi={data?.mpi?.score} />
-                  </div>
-
-                  <div className="flex flex-col">
-                    <h3 className="text-xs font-black uppercase text-gray-400 tracking-[0.2em] mb-3">
-                      Muros de Liquidez
-                    </h3>
-                    <DepthWalls walls={data?.walls} />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-8">
-                  <div className="flex flex-col">
-                    <h3 className="text-xs font-black uppercase text-gray-400 tracking-[0.2em] mb-3">
-                      Rotación Real de Mercado
-                    </h3>
-                    <VolumeFlow
-                      buy_pressure={data?.volume_flow?.buy_pressure}
-                      sell_pressure={data?.volume_flow?.sell_pressure}
-                      delta_surplus={data?.volume_flow?.delta_surplus}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+            <CommandLab
+              apiKey={apiKey}
+              defaultCurrency={currency}
+              defaultExchange={exchange}
+              defaultCapital={amount}
+            />
           )}
         </div>
       </main>
