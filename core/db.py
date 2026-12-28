@@ -564,6 +564,7 @@ def prune_old_records(days: int = 15, run_vacuum: bool = True) -> dict:
         ("events", "timestamp"),
         ("market_metrics_history", "timestamp"),
         ("spread_analysis", "timestamp"),
+        ("bot_usage_logs", "timestamp"),
     ]
 
     deleted_counts = {}

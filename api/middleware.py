@@ -2,13 +2,17 @@ import hmac
 import json
 import os
 import time
-from typing import Dict, Set
+from typing import Dict, Set, Tuple
 from urllib.parse import parse_qs
 
 from core import user_db
 
 # Bucket ligero en memoria por IP: ip -> {"count": int, "reset": float}
 _IP_RATE_LIMITS: Dict[str, dict] = {}
+
+# Throttle ligero en memoria para telemetría web: (user_id, path) -> last_logged_monotonic
+_WEB_USAGE_THROTTLE: Dict[Tuple[str, str], float] = {}
+DEFAULT_WEB_USAGE_LOG_INTERVAL_SECONDS = 300.0
 
 _STATIC_EXACT_PATHS = {
     "/",
@@ -21,8 +25,36 @@ _STATIC_EXACT_PATHS = {
 
 
 def reset_rate_limits() -> None:
-    """Limpia los contadores de rate limit en memoria (útil para tests)."""
+    """Limpia los contadores de rate limit y throttle web en memoria (útil para tests)."""
     _IP_RATE_LIMITS.clear()
+    _WEB_USAGE_THROTTLE.clear()
+
+
+def _get_web_usage_log_interval() -> float:
+    try:
+        val = float(os.getenv("WEB_USAGE_LOG_INTERVAL_SECONDS", str(DEFAULT_WEB_USAGE_LOG_INTERVAL_SECONDS)))
+        return max(1.0, val)
+    except ValueError:
+        return DEFAULT_WEB_USAGE_LOG_INTERVAL_SECONDS
+
+
+def _should_log_web_usage(user_id: str, path: str, now: float | None = None) -> bool:
+    """Permite registrar como máximo 1 evento por (user_id, path) cada 5 minutos."""
+    ts = time.monotonic() if now is None else now
+    interval = _get_web_usage_log_interval()
+
+    if len(_WEB_USAGE_THROTTLE) > 5000:
+        expired = [k for k, last_ts in _WEB_USAGE_THROTTLE.items() if (ts - last_ts) >= interval]
+        for k in expired:
+            _WEB_USAGE_THROTTLE.pop(k, None)
+
+    key = (str(user_id), str(path))
+    last_logged = _WEB_USAGE_THROTTLE.get(key)
+    if last_logged is not None and (ts - last_logged) < interval:
+        return False
+
+    _WEB_USAGE_THROTTLE[key] = ts
+    return True
 
 
 def get_allowed_api_keys() -> Set[str]:
@@ -178,18 +210,19 @@ class APIKeyMiddleware:
             try:
                 await self.app(scope, receive, send)
             finally:
-                elapsed = round(time.monotonic() - started, 4)
-                user_db.log_usage(
-                    user_id=token_user_id,
-                    command=f"WEB:{path}",
-                    result="WEB_OK",
-                    response_time=elapsed,
-                    details={
-                        "source": "web",
-                        "path": path,
-                        "method": scope.get("method", "WS"),
-                    },
-                )
+                if _should_log_web_usage(token_user_id, path):
+                    elapsed = round(time.monotonic() - started, 4)
+                    user_db.log_usage(
+                        user_id=token_user_id,
+                        command=f"WEB:{path}",
+                        result="WEB_OK",
+                        response_time=elapsed,
+                        details={
+                            "source": "web",
+                            "path": path,
+                            "method": scope.get("method", "WS"),
+                        },
+                    )
             return
 
         await self.app(scope, receive, send)

@@ -143,3 +143,56 @@ def test_personal_web_token_auth_rotation_and_usage_logging(monkeypatch):
     user_db.set_blacklist_status(telegram_id, True, "test ban")
     assert user_db.validate_web_token(token_v2) is None
     assert client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token_v2}).status_code == 401
+
+
+def test_web_usage_logging_is_throttled_per_user_and_endpoint_and_pruned(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from core import db, user_db
+
+    monkeypatch.setenv("API_KEY", "master-secret-key-999")
+    monkeypatch.setenv("API_RATE_LIMIT_PER_MIN", "100")
+    reset_rate_limits()
+
+    telegram_id = "555000222"
+    token = user_db.get_or_create_web_token(telegram_id)
+
+    app = create_app()
+    client = TestClient(app)
+
+    # Dos peticiones seguidas al mismo endpoint con el mismo web_token -> solo 1 registro en 5 min
+    r1 = client.get("/api/v3/pulse?pair=USDT-COP&exchange=BINANCE", headers={"X-API-Key": token})
+    r2 = client.get("/api/v3/pulse?pair=USDT-COP&exchange=BINANCE", headers={"X-API-Key": token})
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+
+    # Petición a otro endpoint distinta sí registra su propio evento (y su repetición se atenúa)
+    r3 = client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token})
+    r4 = client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token})
+    assert r3.status_code == 200
+    assert r4.status_code == 200
+
+    conn = user_db.get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT command, COUNT(*) FROM bot_usage_logs WHERE user_id = ? GROUP BY command",
+        (telegram_id,),
+    )
+    counts = dict(cur.fetchall())
+    assert counts == {
+        "WEB:/api/v3/pulse": 1,
+        "WEB:/api/v3/system/pulse-meta": 1,
+    }
+
+    # Verificar que prune_old_records(days=7) poda bot_usage_logs antiguos y conserva recientes
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+    cur.execute(
+        "INSERT INTO bot_usage_logs (user_id, timestamp, command, result, response_time, details) VALUES (?,?,?,?,?,?)",
+        (telegram_id, old_ts, "WEB:/api/v3/pulse", "WEB_OK", 0.01, None),
+    )
+    conn.commit()
+
+    prune_res = db.prune_old_records(days=7, run_vacuum=False)
+    assert prune_res["deleted"].get("bot_usage_logs") == 1
+
+    cur.execute("SELECT COUNT(*) FROM bot_usage_logs WHERE user_id = ?", (telegram_id,))
+    assert cur.fetchone()[0] == 2
