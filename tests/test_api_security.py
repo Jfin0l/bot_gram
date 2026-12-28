@@ -196,3 +196,107 @@ def test_web_usage_logging_is_throttled_per_user_and_endpoint_and_pruned(monkeyp
 
     cur.execute("SELECT COUNT(*) FROM bot_usage_logs WHERE user_id = ?", (telegram_id,))
     assert cur.fetchone()[0] == 2
+
+
+def test_viz_endpoint_all_modes_and_ram_ttl_cache(monkeypatch):
+    from datetime import datetime, timezone
+    from core import db
+    from core.ram_window import RamWindow
+    from api.routers.commands_viz import clear_viz_cache
+
+    monkeypatch.setenv("API_KEY", "viz-secret-key")
+    monkeypatch.setenv("API_RATE_LIMIT_PER_MIN", "100")
+    reset_rate_limits()
+    clear_viz_cache()
+
+    rw = RamWindow(window_seconds=3600)
+    now = datetime.now(timezone.utc)
+    try:
+        # Poblar RAM para BINANCE y BYBIT
+        binance_ads = [
+            {"price": 4020.0 + i, "quantity": 1000.0 if i != 2 else 35000.0, "merchant_name": f"B_{i}", "side": "buy", "min": 10, "max": 1000, "advNo": f"bb{i}"}
+            for i in range(6)
+        ] + [
+            {"price": 3970.0 - i, "quantity": 1200.0, "merchant_name": f"S_{i}", "side": "sell", "min": 10, "max": 1000, "advNo": f"bs{i}"}
+            for i in range(6)
+        ]
+        bybit_ads = [
+            {"price": 4035.0 + i, "quantity": 1500.0, "merchant_name": f"YB_{i}", "side": "buy", "min": 10, "max": 1000, "advNo": f"yb{i}"}
+            for i in range(6)
+        ] + [
+            {"price": 3980.0 - i, "quantity": 1500.0, "merchant_name": f"YS_{i}", "side": "sell", "min": 10, "max": 1000, "advNo": f"ys{i}"}
+            for i in range(6)
+        ]
+        rw.append_snapshot("BINANCE_USDT-COP", binance_ads, timestamp=now)
+        rw.append_snapshot("BYBIT_USDT-COP", bybit_ads, timestamp=now)
+
+        # Inyectar flujo en RamWindow
+        rw.flow_history.setdefault("BINANCE_USDT-COP", []).append((now, "sell", "top5", 5000.0))
+        rw.flow_history["BINANCE_USDT-COP"].append((now, "buy", "top5", 3200.0))
+
+        monkeypatch.setattr("api.routers.commands_viz.get_global", lambda: rw)
+
+        # Poblar spread_analysis en DB temporal
+        conn = db.get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO spread_analysis (pair, timestamp, avg_cost, avg_revenue, spread_pct, details) VALUES (?,?,?,?,?,?)",
+            ("BINANCE_USDT-COP", now.isoformat(), 4020.0, 3970.0, 1.25, "test"),
+        )
+        conn.commit()
+
+        app = create_app()
+        client = TestClient(app)
+        headers = {"X-API-Key": "viz-secret-key"}
+
+        # 0. Requiere X-API-Key y valida comando
+        assert client.get("/api/v3/viz?command=spread").status_code == 401
+        assert client.get("/api/v3/viz?command=invalid", headers=headers).status_code == 400
+
+        # 1. /spread + caché TTL 300s (miss -> hit)
+        r_sp1 = client.get("/api/v3/viz?command=spread&pair=USDT-COP&exchange=BINANCE&period=7d", headers=headers)
+        assert r_sp1.status_code == 200
+        d_sp1 = r_sp1.json()
+        assert d_sp1["has_data"] is True
+        assert d_sp1["cache"] == {"hit": False, "ttl_seconds": 300}
+        assert len(d_sp1["matrix"]) == 7
+        assert d_sp1["best_window"] is not None
+
+        r_sp2 = client.get("/api/v3/viz?command=spread&pair=USDT-COP&exchange=BINANCE&period=7d", headers=headers)
+        assert r_sp2.status_code == 200
+        assert r_sp2.json()["cache"] == {"hit": True, "ttl_seconds": 300}
+
+        # 2. /depth + muros + caché TTL 60s
+        r_dp1 = client.get("/api/v3/viz?command=depth&pair=USDT-COP&exchange=BINANCE", headers=headers)
+        assert r_dp1.status_code == 200
+        d_dp1 = r_dp1.json()
+        assert d_dp1["has_data"] is True
+        assert d_dp1["cache"] == {"hit": False, "ttl_seconds": 60}
+        assert len(d_dp1["buy_curve"]) == 6
+        assert len(d_dp1["sell_curve"]) == 6
+        assert len(d_dp1["walls"]) >= 1
+
+        r_dp2 = client.get("/api/v3/viz?command=depth&pair=USDT-COP&exchange=BINANCE", headers=headers)
+        assert r_dp2.json()["cache"]["hit"] is True
+
+        # 3. /flow
+        r_fl = client.get("/api/v3/viz?command=flow&pair=USDT-COP&exchange=BINANCE&window=1h", headers=headers)
+        assert r_fl.status_code == 200
+        d_fl = r_fl.json()
+        assert d_fl["has_data"] is True
+        assert d_fl["summary"]["total_buy"] == 5000.0
+        assert d_fl["summary"]["total_sell"] == 3200.0
+        assert d_fl["summary"]["net_delta"] == 1800.0
+
+        # 4. /arbitraje
+        r_arb = client.get("/api/v3/viz?command=arbitraje&fiat=COP&capital=2000000", headers=headers)
+        assert r_arb.status_code == 200
+        d_arb = r_arb.json()
+        assert d_arb["has_data"] is True
+        assert d_arb["exchanges"]["BINANCE"]["has_data"] is True
+        assert d_arb["exchanges"]["BYBIT"]["has_data"] is True
+        assert len(d_arb["cross_routes"]) == 2
+        assert d_arb["best_option"] is not None
+    finally:
+        rw.detectors_pool.shutdown(wait=True)
+        clear_viz_cache()

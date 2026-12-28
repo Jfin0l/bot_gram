@@ -69,13 +69,14 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type", "X-API-Key", "Authorization"],
     )
 
-    from api.routers import payments, market_intel, pulse, system, analytics, strategy
+    from api.routers import payments, market_intel, pulse, system, analytics, strategy, commands_viz
     application.include_router(payments.router, tags=["payments"])
     application.include_router(market_intel.router, tags=["intelligence/v1"])
     application.include_router(pulse.router, tags=["intelligence/v3"])
     application.include_router(system.router, tags=["system"])
     application.include_router(analytics.router, tags=["analytics"])
     application.include_router(strategy.router, tags=["strategy"])
+    application.include_router(commands_viz.router, tags=["intelligence/viz"])
 
     @application.get("/health", tags=["system"])
     async def health_check():
