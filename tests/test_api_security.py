@@ -300,3 +300,86 @@ def test_viz_endpoint_all_modes_and_ram_ttl_cache(monkeypatch):
     finally:
         rw.detectors_pool.shutdown(wait=True)
         clear_viz_cache()
+
+
+def test_viz_arbitraje_discounts_onchain_network_fee_and_computes_break_even(monkeypatch):
+    from datetime import datetime, timezone
+    from core.ram_window import RamWindow
+    from api.routers.commands_viz import clear_viz_cache
+
+    monkeypatch.setenv("API_KEY", "arb-secret-key")
+    monkeypatch.setenv("API_RATE_LIMIT_PER_MIN", "100")
+    reset_rate_limits()
+    clear_viz_cache()
+
+    rw = RamWindow(window_seconds=3600)
+    now = datetime.now(timezone.utc)
+    try:
+        # BINANCE sell_price = 4000.0, BYBIT buy_price = 4040.0 -> bruto +1.00%
+        # Fees cross maker: Binance 0.16% + Bybit 0.00% = 0.16% -> neto antes de red = 0.84%
+        binance_ads = [
+            {"price": 4010.0, "quantity": 1000.0, "merchant_name": f"BB_{i}", "side": "buy", "min": 10, "max": 1000, "advNo": f"bb{i}"}
+            for i in range(4)
+        ] + [
+            {"price": 4000.0, "quantity": 1000.0, "merchant_name": f"BS_{i}", "side": "sell", "min": 10, "max": 1000, "advNo": f"bs{i}"}
+            for i in range(4)
+        ]
+        bybit_ads = [
+            {"price": 4040.0, "quantity": 1000.0, "merchant_name": f"YB_{i}", "side": "buy", "min": 10, "max": 1000, "advNo": f"yb{i}"}
+            for i in range(4)
+        ] + [
+            {"price": 4020.0, "quantity": 1000.0, "merchant_name": f"YS_{i}", "side": "sell", "min": 10, "max": 1000, "advNo": f"ys{i}"}
+            for i in range(4)
+        ]
+        rw.append_snapshot("BINANCE_USDT-COP", binance_ads, timestamp=now)
+        rw.append_snapshot("BYBIT_USDT-COP", bybit_ads, timestamp=now)
+        monkeypatch.setattr("api.routers.commands_viz.get_global", lambda: rw)
+
+        app = create_app()
+        client = TestClient(app)
+        headers = {"X-API-Key": "arb-secret-key"}
+
+        # 1. TRC20 (1.00 USDT = 4000 COP) con capital pequeño (200,000 COP):
+        # Ganancia antes de red = 200,000 * 0.84% = 1,680 COP -> tras -4,000 COP = -2,320 COP (pérdida)
+        # Break-even = 4,000 / 0.0084 = 476,190.48 COP
+        r_small = client.get(
+            "/api/v3/viz?command=arbitraje&fiat=COP&capital=200000&network_fee_usdt=1.00",
+            headers=headers,
+        )
+        assert r_small.status_code == 200
+        d_small = r_small.json()
+        route_b2y = next(r for r in d_small["cross_routes"] if r["route"] == "BINANCE -> BYBIT")
+        assert route_b2y["network_fee_usdt"] == 1.0
+        assert route_b2y["network_fee_fiat"] == 4000.0
+        assert route_b2y["profit_fiat"] < 0
+        assert route_b2y["is_above_break_even"] is False
+        assert round(route_b2y["break_even_capital_fiat"], 0) == 476190
+
+        # 2. BEP20 (0.30 USDT = 1200 COP) con capital grande (2,000,000 COP):
+        # Ganancia antes de red = 16,800 COP -> tras -1,200 COP = +15,600 COP (rentable)
+        r_big = client.get(
+            "/api/v3/viz?command=arbitraje&fiat=COP&capital=2000000&network_fee_usdt=0.30",
+            headers=headers,
+        )
+        assert r_big.status_code == 200
+        d_big = r_big.json()
+        route_big = next(r for r in d_big["cross_routes"] if r["route"] == "BINANCE -> BYBIT")
+        assert route_big["network_fee_fiat"] == 1200.0
+        assert route_big["profit_fiat"] == 15600.0
+        assert route_big["is_above_break_even"] is True
+        assert d_big["min_break_even_capital_fiat"] == route_big["break_even_capital_fiat"]
+
+        # 3. Sin retiro (0.00 USDT): break_even == 0.0
+        r_zero = client.get(
+            "/api/v3/viz?command=arbitraje&fiat=COP&capital=200000&network_fee_usdt=0.00",
+            headers=headers,
+        )
+        assert r_zero.status_code == 200
+        route_zero = next(r for r in r_zero.json()["cross_routes"] if r["route"] == "BINANCE -> BYBIT")
+        assert route_zero["network_fee_fiat"] == 0.0
+        assert route_zero["break_even_capital_fiat"] == 0.0
+        assert route_zero["profit_fiat"] == 1680.0
+        assert route_zero["is_above_break_even"] is True
+    finally:
+        rw.detectors_pool.shutdown(wait=True)
+        clear_viz_cache()

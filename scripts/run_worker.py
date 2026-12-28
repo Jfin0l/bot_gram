@@ -50,9 +50,11 @@ def _ingest_loop(window: ram_window.RamWindow, stop_event: threading.Event, inte
                 ex_instance = ExchangeFactory.get_exchange(ex_name)
                 
                 for pair in CONFIG.get('pares', []):
-                    fiat = pair.split('-')[1]
+                    parts = pair.split('-', 1)
+                    asset = parts[0] if len(parts) == 2 else "USDT"
+                    fiat = parts[1] if len(parts) == 2 else pair
                     try:
-                        buy_ads, sell_ads = ex_instance.get_ads(fiat=fiat, min_ads=min_rows)
+                        buy_ads, sell_ads = ex_instance.get_ads(fiat=fiat, asset=asset, min_ads=min_rows)
                         
                         # Combinar y normalizar etiquetas
                         ads = []

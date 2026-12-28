@@ -35,6 +35,21 @@ BYBIT_PAYMENT_MAP: Dict[str, str] = {
     "318": "BBVA Provincial",
     "320": "BNC",
     "321": "Bancamiga",
+    # Perú (PEN)
+    "227": "BCP",
+    "233": "Interbank",
+    "255": "Yape",
+    "256": "Plin",
+    "232": "BBVA Perú",
+    "253": "Scotiabank Perú",
+    # México (MXN)
+    "64": "SPEI",
+    "146": "BBVA México",
+    "152": "STP",
+    "145": "Banorte",
+    "148": "Santander México",
+    "149": "Citibanamex",
+    "741": "Nu México",
 }
 
 
@@ -131,11 +146,11 @@ class BybitExchange(ExchangeInterface):
                     break
 
             side_str = "BUY" if side == "1" else "SELL"
-            log.info(f"✅ Bybit: {len(collected)} anuncios recolectados para {side_str}-{fiat} ({page} páginas)")
+            log.info(f"✅ Bybit: {len(collected)} anuncios recolectados para {side_str}-{asset}-{fiat} ({page} páginas)")
             return collected
 
         except Exception as e:
-            log.error(f"❌ Error en Bybit {side}-{fiat}: {e}")
+            log.error(f"❌ Error en Bybit {side}-{asset}-{fiat}: {e}")
             return collected
 
     def _simplify(self, raw_list: List[Dict], side: str) -> List[Dict]:

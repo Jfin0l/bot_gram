@@ -161,12 +161,23 @@ def get_config() -> Dict[str, Any]:
 # Unified CONFIG — single source of truth for the entire application.
 # Previously duplicated in telegram_bot_main.py and scripts/run_notifier.py.
 CONFIG = {
-    "pares": ["USDT-COP", "USDT-VES", "USDT-CLP", "USDT-ARS"],
+    "pares": [
+        "USDT-COP",
+        "USDT-VES",
+        "USDT-CLP",
+        "USDT-ARS",
+        "USDT-PEN",
+        "USDT-MXN",
+        "USDC-COP",
+    ],
+    "assets": ["USDT", "USDC"],
     "monedas": {
         "COP": {"rows": 20, "page": 5},
         "VES": {"rows": 20, "page": 5},
         "CLP": {"rows": 20, "page": 5},
-        "ARS": {"rows": 20, "page": 5}
+        "ARS": {"rows": 20, "page": 5},
+        "PEN": {"rows": 20, "page": 5},
+        "MXN": {"rows": 20, "page": 5},
     },
     "filas_tasa_remesa": 5,
     "ponderacion_volumen": True,

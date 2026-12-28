@@ -149,3 +149,43 @@ def test_binance_filters_ineligible_privilege_micro_and_outlier_ads():
 
     assert ids == ["ok_1", "ok_2", "ok_3"]
     assert all(a["payment_method"] == "Nequi, Bancolombia S.A" for a in cleaned)
+
+
+def test_config_and_bybit_support_pen_mxn_and_usdc_cop():
+    _ensure_requests_stub()
+    from core.app_config import CONFIG
+    from exchanges.bybit import BybitExchange, map_bybit_payment
+
+    # 1. Nuevos pares y monedas habilitados de forma modular en CONFIG
+    for pair in ("USDT-PEN", "USDT-MXN", "USDC-COP"):
+        assert pair in CONFIG["pares"], f"Falta {pair} en CONFIG['pares']"
+    for fiat in ("PEN", "MXN"):
+        assert fiat in CONFIG["monedas"], f"Falta {fiat} en CONFIG['monedas']"
+
+    # 2. Mapeo de bancos de Perú (BCP, Interbank, Yape) y México (SPEI, BBVA México)
+    assert map_bybit_payment("227") == "BCP"
+    assert map_bybit_payment("233") == "Interbank"
+    assert map_bybit_payment("255") == "Yape"
+    assert map_bybit_payment("64") == "SPEI"
+    assert map_bybit_payment("146") == "BBVA México"
+
+    # 3. Normalización de anuncios PEN y MXN en BybitExchange
+    adapter = BybitExchange()
+    pen_items = [
+        {"id": "pen_1", "price": "3.75", "lastQuantity": "500", "minAmount": "50", "maxAmount": "1875", "nickName": "LimaEx", "userId": "p1", "payments": ["227", "255"]},
+        {"id": "pen_2", "price": "3.76", "lastQuantity": "400", "minAmount": "50", "maxAmount": "1504", "nickName": "PeruP2P", "userId": "p2", "payments": ["233"]},
+        {"id": "pen_3", "price": "3.77", "lastQuantity": "300", "minAmount": "50", "maxAmount": "1131", "nickName": "AndesFX", "userId": "p3", "payments": ["256"]},
+    ]
+    cleaned_pen = adapter._simplify(pen_items, "buy")
+    assert len(cleaned_pen) == 3
+    assert cleaned_pen[0]["payment_method"] == "BCP, Yape"
+    assert cleaned_pen[1]["payment_method"] == "Interbank"
+
+    mxn_items = [
+        {"id": "mxn_1", "price": "19.80", "lastQuantity": "800", "minAmount": "500", "maxAmount": "15840", "nickName": "CDMXTrade", "userId": "m1", "payments": ["64", "146"]},
+        {"id": "mxn_2", "price": "19.85", "lastQuantity": "600", "minAmount": "500", "maxAmount": "11910", "nickName": "AztecaP2P", "userId": "m2", "payments": ["152"]},
+        {"id": "mxn_3", "price": "19.90", "lastQuantity": "700", "minAmount": "500", "maxAmount": "13930", "nickName": "NorteFX", "userId": "m3", "payments": ["145"]},
+    ]
+    cleaned_mxn = adapter._simplify(mxn_items, "sell")
+    assert len(cleaned_mxn) == 3
+    assert cleaned_mxn[0]["payment_method"] == "SPEI, BBVA México"

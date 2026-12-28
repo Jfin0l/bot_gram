@@ -9,8 +9,14 @@ const COMMANDS = [
   { id: 'arbitraje', label: '/arbitraje (Binance vs Bybit)', desc: 'Comparativa Multi-Exchange' },
 ];
 
-const CURRENCIES = ['COP', 'VES', 'ARS', 'CLP'];
+const CURRENCIES = ['COP', 'VES', 'ARS', 'CLP', 'PEN', 'MXN'];
+const PAIRS = ['USDT-COP', 'USDT-VES', 'USDT-CLP', 'USDT-ARS', 'USDT-PEN', 'USDT-MXN', 'USDC-COP'];
 const EXCHANGES = ['BINANCE', 'BYBIT'];
+const NETWORK_FEE_PRESETS = [
+  { id: 'bep20', label: 'BEP20 / Polygon (0.30 USDT)', value: 0.30 },
+  { id: 'trc20', label: 'TRC20 (1.00 USDT)', value: 1.00 },
+  { id: 'internal', label: 'Sin retiro / Interna (0.00 USDT)', value: 0.00 },
+];
 
 const DECISION_GUIDES = {
   spread: {
@@ -515,41 +521,83 @@ function ArbitrajeComparisonView({ vizData }) {
         })}
       </div>
 
-      {/* Rutas Cross-Exchange */}
+      {/* Rutas Cross-Exchange con Fee On-Chain y Break-Even */}
       {crossRoutes.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {crossRoutes.map((route) => (
-            <div key={route.route} className="p-4 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3">
-              <div>
-                <span className="text-[10px] font-bold uppercase text-premium-accent block">Ruta Cross-Exchange</span>
-                <span className="text-sm font-black text-white">{route.route}</span>
-                <span className="text-[10px] font-mono text-gray-400 block">
-                  Bruto {Number(route.gross_pct).toFixed(2)}% · Fee -{Number(route.fee_pct).toFixed(2)}%
-                </span>
+            <div key={route.route} className="p-4 rounded-xl bg-white/[0.03] border border-white/10 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-premium-accent block">Ruta Cross-Exchange</span>
+                  <span className="text-sm font-black text-white">{route.route}</span>
+                  <span className="text-[10px] font-mono text-gray-400 block">
+                    Bruto {Number(route.gross_pct).toFixed(2)}% · Exchange -{Number(route.fee_pct).toFixed(2)}% · Red -{Number(route.network_fee_usdt || 0).toFixed(2)} {vizData.asset || 'USDT'} ({Number(route.network_fee_fiat || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat})
+                  </span>
+                </div>
+                <div className="text-right font-mono">
+                  <span className={`text-base font-black block ${route.profit_fiat > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {route.net_pct >= 0 ? '+' : ''}{Number(route.net_pct).toFixed(2)}%
+                  </span>
+                  <span className="text-xs text-gray-300">
+                    {route.profit_fiat >= 0 ? '+' : ''}{Number(route.profit_fiat).toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat}
+                  </span>
+                </div>
               </div>
-              <div className="text-right font-mono">
-                <span className={`text-base font-black block ${route.net_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {route.net_pct >= 0 ? '+' : ''}{Number(route.net_pct).toFixed(2)}%
-                </span>
-                <span className="text-xs text-gray-300">
-                  {route.profit_fiat >= 0 ? '+' : ''}{Number(route.profit_fiat).toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat}
+              <div className="pt-1.5 border-t border-white/5 flex items-center justify-between text-[11px] font-mono">
+                <span className="text-gray-400">Capital mínimo (Break-Even):</span>
+                <span className={route.is_above_break_even ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+                  {route.break_even_capital_fiat !== null && route.break_even_capital_fiat !== undefined
+                    ? `${Number(route.break_even_capital_fiat).toLocaleString(undefined, { maximumFractionDigits: 0 })} ${fiat}`
+                    : 'No rentable con spread actual'}
                 </span>
               </div>
             </div>
           ))}
         </div>
       )}
+
+      {/* Aviso de Capital Mínimo Rentable (Break-Even) */}
+      {crossRoutes.length > 0 && (() => {
+        const minBE = vizData.min_break_even_capital_fiat;
+        const cap = Number(vizData.capital || 0);
+        const netFee = Number(vizData.network_fee_usdt || 0);
+        const hasProfitableCross = crossRoutes.some((r) => r.profit_fiat > 0);
+
+        if (minBE === null || minBE === undefined) {
+          return (
+            <div className="p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs text-rose-200">
+              ⚠️ <strong>Arbitraje cruzado no rentable ahora:</strong> el spread actual entre Binance y Bybit no cubre ni siquiera las comisiones P2P, independientemente del capital.
+            </div>
+          );
+        }
+
+        if (!hasProfitableCross || cap <= minBE) {
+          return (
+            <div className="p-3.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-xs text-amber-200">
+              ⚠️ <strong>Alerta de Capital Mínimo (Break-Even):</strong> con un costo de red de <strong>{netFee.toFixed(2)} {vizData.asset || 'USDT'}</strong>, necesitas al menos <strong>{Number(minBE).toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat}</strong> para cubrir el retiro on-chain sin perder dinero. Con tu capital actual ({cap.toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat}) conviene operar en un solo exchange o usar transferencia interna (0.00 USDT).
+            </div>
+          );
+        }
+
+        return (
+          <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-200">
+            ✅ <strong>Capital sobre Break-Even:</strong> tu capital ({cap.toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat}) supera el mínimo de equilibrio (<strong>{Number(minBE).toLocaleString(undefined, { maximumFractionDigits: 0 })} {fiat}</strong>) tras descontar {netFee.toFixed(2)} {vizData.asset || 'USDT'} de red on-chain.
+          </div>
+        );
+      })()}
     </div>
   );
 }
 
 export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExchange = 'BINANCE', defaultCapital = 1000000 }) {
   const [command, setCommand] = useState('spread');
+  const [pair, setPair] = useState(`USDT-${defaultCurrency}`);
   const [currency, setCurrency] = useState(defaultCurrency);
   const [exchange, setExchange] = useState(defaultExchange.toUpperCase());
   const [period, setPeriod] = useState('7d');
   const [flowWindow, setFlowWindow] = useState('1h');
   const [capital, setCapital] = useState(defaultCapital);
+  const [networkFeeUsdt, setNetworkFeeUsdt] = useState(0.30);
 
   const [vizData, setVizData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -566,7 +614,7 @@ export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExc
     try {
       const params = new URLSearchParams({
         command,
-        pair: `USDT-${currency}`,
+        pair: command === 'arbitraje' ? `USDT-${currency}` : pair,
         exchange,
       });
       if (command === 'spread') params.set('period', period);
@@ -574,6 +622,7 @@ export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExc
       if (command === 'arbitraje') {
         params.set('fiat', currency);
         params.set('capital', String(Math.max(1, Number(capital) || 1000000)));
+        params.set('network_fee_usdt', String(Math.max(0, Number(networkFeeUsdt) || 0)));
       }
 
       const resp = await fetch(`${API_URL}/api/v3/viz?${params.toString()}`, {
@@ -592,7 +641,7 @@ export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExc
     } finally {
       setLoading(false);
     }
-  }, [apiKey, command, currency, exchange, period, flowWindow, capital]);
+  }, [apiKey, command, pair, currency, exchange, period, flowWindow, capital, networkFeeUsdt]);
 
   useEffect(() => {
     executeCommand();
@@ -601,12 +650,12 @@ export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExc
   const guide = DECISION_GUIDES[command] || DECISION_GUIDES.spread;
   const cmdPreview =
     command === 'arbitraje'
-      ? `/arbitraje ${currency} ${Number(capital || 0).toLocaleString()}`
+      ? `/arbitraje ${currency} ${Number(capital || 0).toLocaleString()} --fee ${Number(networkFeeUsdt || 0).toFixed(2)}USDT`
       : command === 'spread'
-      ? `/spread ${exchange.toLowerCase()} ${currency.toLowerCase()} ${period}`
+      ? `/spread ${exchange.toLowerCase()} ${pair.toLowerCase()} ${period}`
       : command === 'flow'
-      ? `/flow ${exchange.toLowerCase()} ${currency.toLowerCase()} ${flowWindow}`
-      : `/depth ${exchange.toLowerCase()} ${currency.toLowerCase()}`;
+      ? `/flow ${exchange.toLowerCase()} ${pair.toLowerCase()} ${flowWindow}`
+      : `/depth ${exchange.toLowerCase()} ${pair.toLowerCase()}`;
 
   return (
     <div className="flex flex-col gap-6 w-full">
@@ -651,18 +700,33 @@ export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExc
             <label htmlFor="viz-currency" className="text-[10px] font-bold uppercase text-gray-400">
               {command === 'arbitraje' ? 'Moneda Fiat' : 'Par'}
             </label>
-            <select
-              id="viz-currency"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-bold outline-none focus:border-premium-accent"
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c} value={c} className="bg-[#131314]">
-                  {command === 'arbitraje' ? c : `USDT-${c}`}
-                </option>
-              ))}
-            </select>
+            {command === 'arbitraje' ? (
+              <select
+                id="viz-currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-bold outline-none focus:border-premium-accent"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c} className="bg-[#131314]">
+                    {c}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                id="viz-currency"
+                value={pair}
+                onChange={(e) => setPair(e.target.value)}
+                className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-bold outline-none focus:border-premium-accent"
+              >
+                {PAIRS.map((p) => (
+                  <option key={p} value={p} className="bg-[#131314]">
+                    {p}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {command !== 'arbitraje' && (
@@ -712,19 +776,61 @@ export default function CommandLab({ apiKey, defaultCurrency = 'COP', defaultExc
           )}
 
           {command === 'arbitraje' && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor="viz-capital" className="text-[10px] font-bold uppercase text-gray-400">
-                Capital ({currency})
-              </label>
-              <input
-                id="viz-capital"
-                type="number"
-                min="1"
-                value={capital}
-                onChange={(e) => setCapital(Number(e.target.value))}
-                className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-mono w-36 outline-none focus:border-premium-accent"
-              />
-            </div>
+            <>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="viz-capital" className="text-[10px] font-bold uppercase text-gray-400">
+                  Capital ({currency})
+                </label>
+                <input
+                  id="viz-capital"
+                  type="number"
+                  min="1"
+                  value={capital}
+                  onChange={(e) => setCapital(Number(e.target.value))}
+                  className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-mono w-36 outline-none focus:border-premium-accent"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="viz-network-preset" className="text-[10px] font-bold uppercase text-gray-400">
+                  Red On-Chain (Retiro)
+                </label>
+                <select
+                  id="viz-network-preset"
+                  value={
+                    NETWORK_FEE_PRESETS.some((p) => Math.abs(p.value - Number(networkFeeUsdt)) < 0.001)
+                      ? String(Number(networkFeeUsdt).toFixed(2))
+                      : 'custom'
+                  }
+                  onChange={(e) => {
+                    if (e.target.value !== 'custom') setNetworkFeeUsdt(Number(e.target.value));
+                  }}
+                  className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-bold outline-none focus:border-premium-accent"
+                >
+                  {NETWORK_FEE_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.value.toFixed(2)} className="bg-[#131314]">
+                      {preset.label}
+                    </option>
+                  ))}
+                  <option value="custom" className="bg-[#131314]">Personalizado</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="viz-network-fee" className="text-[10px] font-bold uppercase text-gray-400">
+                  Fee Red (USDT)
+                </label>
+                <input
+                  id="viz-network-fee"
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  value={networkFeeUsdt}
+                  onChange={(e) => setNetworkFeeUsdt(Number(e.target.value))}
+                  className="bg-black/60 border border-white/15 rounded-lg text-xs px-3 py-2 text-white font-mono w-24 outline-none focus:border-premium-accent"
+                />
+              </div>
+            </>
           )}
 
           <button

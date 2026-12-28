@@ -73,10 +73,10 @@ class BinanceExchange(ExchangeInterface):
                 if len(collected) >= min_ads or len(collected) >= 500: 
                     break
             
-            log.info(f"✅ Binance: {len(collected)} anuncios recolectados para {tradeType}-{fiat} ({page} páginas)")
+            log.info(f"✅ Binance: {len(collected)} anuncios recolectados para {tradeType}-{asset}-{fiat} ({page} páginas)")
             return collected
         except Exception as e:
-            log.error(f"❌ Error en Binance {tradeType}-{fiat}: {e}")
+            log.error(f"❌ Error en Binance {tradeType}-{asset}-{fiat}: {e}")
             return collected
 
     def _simplify(self, raw_list: List[Dict], side: str) -> List[Dict]:

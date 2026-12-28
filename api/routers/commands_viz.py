@@ -405,9 +405,17 @@ def _build_flow_viz(pair: str, exchange: str, window: str) -> Dict[str, Any]:
     }
 
 
-def _build_arbitraje_viz(fiat: str, capital: float, op_cost: Optional[float]) -> Dict[str, Any]:
+def _build_arbitraje_viz(
+    fiat: str,
+    capital: float,
+    op_cost: Optional[float],
+    network_fee_usdt: float = 0.30,
+    asset: str = "USDT",
+) -> Dict[str, Any]:
     fiat_code = fiat.upper()
-    std_pair = f"USDT-{fiat_code}"
+    asset_code = (asset or "USDT").upper()
+    std_pair = f"{asset_code}-{fiat_code}"
+    net_fee_usdt = max(0.0, float(network_fee_usdt))
 
     exchanges_data: Dict[str, Dict[str, Any]] = {}
     for ex in ("BINANCE", "BYBIT"):
@@ -445,39 +453,55 @@ def _build_arbitraje_viz(fiat: str, capital: float, op_cost: Optional[float]) ->
                 "profit_fiat": None,
             }
 
-    # Rutas cross-exchange (comprar USDT barato en A, vender caro en B)
+    def _compute_cross_route(route_name: str, entry_price: float, exit_price: float, fee_pct: float) -> Dict[str, Any]:
+        gross_pct = round(((exit_price - entry_price) / entry_price) * 100.0, 4) if entry_price else 0.0
+        net_pct_before_network = round(gross_pct - fee_pct, 4)
+        network_fee_fiat = round(net_fee_usdt * entry_price, 2)
+        gross_profit_fiat = capital * (net_pct_before_network / 100.0)
+        profit_fiat = round(gross_profit_fiat - network_fee_fiat, 2)
+        effective_net_pct = round((profit_fiat / capital) * 100.0, 4) if capital > 0 else 0.0
+
+        if net_pct_before_network > 0:
+            break_even_capital_fiat = (
+                round(network_fee_fiat / (net_pct_before_network / 100.0), 2)
+                if network_fee_fiat > 0
+                else 0.0
+            )
+        else:
+            break_even_capital_fiat = None
+
+        return {
+            "route": route_name,
+            "gross_pct": gross_pct,
+            "fee_pct": round(fee_pct, 4),
+            "net_pct_before_network": net_pct_before_network,
+            "network_fee_usdt": round(net_fee_usdt, 4),
+            "network_fee_fiat": network_fee_fiat,
+            "net_pct": effective_net_pct,
+            "profit_fiat": profit_fiat,
+            "break_even_capital_fiat": break_even_capital_fiat,
+            "is_above_break_even": bool(
+                break_even_capital_fiat is not None and capital > break_even_capital_fiat and profit_fiat > 0
+            ),
+        }
+
+    # Rutas cross-exchange (comprar cripto barato en A, transferir on-chain y vender caro en B)
     cross_routes: List[Dict[str, Any]] = []
     b_data = exchanges_data["BINANCE"]
     y_data = exchanges_data["BYBIT"]
     if b_data["has_data"] and y_data["has_data"]:
         b_fees = get_exchange_fee_config("BINANCE")
         y_fees = get_exchange_fee_config("BYBIT")
+        cross_fee_pct = round(b_fees["maker_pct"] + y_fees["maker_pct"], 4)
 
-        # Ruta 1: Comprar en Binance (sell_price como maker o buy_price como taker), vender en Bybit
-        # Usamos precios de libro: compras USDT al precio de venta de Binance y vendes al precio de compra de Bybit
-        r1_gross = round(((y_data["buy_price"] - b_data["sell_price"]) / b_data["sell_price"]) * 100.0, 4)
-        r1_fee = round(b_fees["maker_pct"] + y_fees["maker_pct"], 4)
-        r1_net = round(r1_gross - r1_fee, 4)
-        cross_routes.append({
-            "route": "BINANCE -> BYBIT",
-            "gross_pct": r1_gross,
-            "fee_pct": r1_fee,
-            "net_pct": r1_net,
-            "profit_fiat": round(capital * (r1_net / 100.0), 2),
-        })
+        cross_routes.append(
+            _compute_cross_route("BINANCE -> BYBIT", b_data["sell_price"], y_data["buy_price"], cross_fee_pct)
+        )
+        cross_routes.append(
+            _compute_cross_route("BYBIT -> BINANCE", y_data["sell_price"], b_data["buy_price"], cross_fee_pct)
+        )
 
-        r2_gross = round(((b_data["buy_price"] - y_data["sell_price"]) / y_data["sell_price"]) * 100.0, 4)
-        r2_fee = round(y_fees["maker_pct"] + b_fees["maker_pct"], 4)
-        r2_net = round(r2_gross - r2_fee, 4)
-        cross_routes.append({
-            "route": "BYBIT -> BINANCE",
-            "gross_pct": r2_gross,
-            "fee_pct": r2_fee,
-            "net_pct": r2_net,
-            "profit_fiat": round(capital * (r2_net / 100.0), 2),
-        })
-
-    # Seleccionar la mejor opción neta disponible
+    # Seleccionar la mejor opción neta disponible por ganancia real en moneda local
     candidates: List[Dict[str, Any]] = []
     for ex_name, ex_info in exchanges_data.items():
         if ex_info["has_data"]:
@@ -493,13 +517,18 @@ def _build_arbitraje_viz(fiat: str, capital: float, op_cost: Optional[float]) ->
             "profit_fiat": route["profit_fiat"],
         })
 
-    best_option = max(candidates, key=lambda c: c["net_pct"]) if candidates else None
+    best_option = max(candidates, key=lambda c: c["profit_fiat"]) if candidates else None
+    valid_break_evens = [r["break_even_capital_fiat"] for r in cross_routes if r["break_even_capital_fiat"] is not None]
+    min_break_even = min(valid_break_evens) if valid_break_evens else None
 
     return {
         "command": "arbitraje",
+        "asset": asset_code,
         "fiat": fiat_code,
         "pair": std_pair,
         "capital": round(float(capital), 2),
+        "network_fee_usdt": round(net_fee_usdt, 4),
+        "min_break_even_capital_fiat": min_break_even,
         "has_data": any(v["has_data"] for v in exchanges_data.values()),
         "exchanges": exchanges_data,
         "cross_routes": cross_routes,
@@ -511,13 +540,14 @@ def _build_arbitraje_viz(fiat: str, capital: float, op_cost: Optional[float]) ->
 @router.get("/viz")
 async def get_command_visualization(
     command: str = Query(..., description="Modo de visualización: spread | depth | flow | arbitraje"),
-    pair: str = Query("USDT-COP", description="Par estándar (ej. USDT-COP, USDT-VES)"),
+    pair: str = Query("USDT-COP", description="Par estándar (ej. USDT-COP, USDT-PEN, USDC-COP)"),
     exchange: str = Query("BINANCE", description="Exchange: BINANCE | BYBIT"),
     period: str = Query("7d", description="Periodo para spread: 24h | 7d"),
     window: str = Query("1h", description="Ventana para flow: 1h | 3h"),
-    fiat: Optional[str] = Query(None, description="Moneda fiat para arbitraje (COP, VES, ARS, CLP)"),
+    fiat: Optional[str] = Query(None, description="Moneda fiat para arbitraje (COP, VES, ARS, CLP, PEN, MXN)"),
     capital: float = Query(1000000.0, gt=0, description="Capital en moneda local para arbitraje"),
     op_cost: Optional[float] = Query(None, ge=0, description="Costo operativo opcional (%)"),
+    network_fee_usdt: float = Query(0.30, ge=0.0, description="Costo fijo de retiro on-chain en USDT (default 0.30)"),
 ):
     """
     Endpoint unificado de visualización de comandos con caché TTL en RAM:
@@ -532,15 +562,18 @@ async def get_command_visualization(
         )
 
     norm_pair = pair.strip().upper()
+    pair_parts = norm_pair.split("-", 1)
+    norm_asset = pair_parts[0] if len(pair_parts) == 2 else "USDT"
     norm_ex = exchange.strip().upper()
     norm_period = "24h" if period.strip().lower() == "24h" else "7d"
     norm_window = "3h" if window.strip().lower() == "3h" else "1h"
-    norm_fiat = (fiat.strip().upper() if fiat else norm_pair.split("-")[-1])
+    norm_fiat = (fiat.strip().upper() if fiat else (pair_parts[1] if len(pair_parts) == 2 else "COP"))
     norm_cost = round(float(op_cost), 4) if op_cost is not None else None
     norm_capital = round(float(capital), 2)
+    norm_net_fee = round(float(network_fee_usdt), 4)
 
     ttl = HISTORICAL_TTL_SECONDS if cmd == "spread" else REALTIME_TTL_SECONDS
-    cache_key = (cmd, norm_pair, norm_ex, norm_period, norm_window, norm_fiat, norm_capital, norm_cost)
+    cache_key = (cmd, norm_pair, norm_ex, norm_period, norm_window, norm_fiat, norm_capital, norm_cost, norm_net_fee)
 
     cached_payload = _cache_get(cache_key)
     if cached_payload is not None:
@@ -556,7 +589,7 @@ async def get_command_visualization(
     elif cmd == "flow":
         payload = _build_flow_viz(norm_pair, norm_ex, norm_window)
     else:
-        payload = _build_arbitraje_viz(norm_fiat, norm_capital, norm_cost)
+        payload = _build_arbitraje_viz(norm_fiat, norm_capital, norm_cost, norm_net_fee, asset=norm_asset)
 
     _cache_set(cache_key, payload, ttl)
     return {
