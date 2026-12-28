@@ -65,6 +65,68 @@ function getUtcMinus5Schedule(date = new Date()) {
   };
 }
 
+function getDynamicScheduleBanner(schedule, strategyData) {
+  const isFavorableHour = schedule.tone === 'emerald';
+  const hasValid =
+    strategyData &&
+    strategyData.status !== 'not_found' &&
+    strategyData.status !== 'error' &&
+    strategyData.result;
+
+  if (strategyData?.status === 'not_found') {
+    return {
+      ...schedule,
+      tone: 'rose',
+      liveBadge: '🔴 Spread Comprimido (Objetivo fuera del Top 50)',
+      headline: isFavorableHour
+        ? 'Buen horario UTC-5, pero el spread neto actual está comprimido por debajo de tu objetivo.'
+        : 'Franja competitiva y spread comprimido: tu objetivo actual queda fuera del Top 50.',
+      advice:
+        'Reduce temporalmente tu ganancia deseada, revisa tus costos operativos o espera a que se abra el libro antes de publicar.',
+    };
+  }
+
+  if (!hasValid) {
+    return {
+      ...schedule,
+      liveBadge: '⏳ Sincronizando spread en vivo...',
+    };
+  }
+
+  const netSpread = Number(strategyData.result.actual_net_spread);
+  const pos = strategyData.result.recommended_pos;
+
+  if (netSpread < 0.5) {
+    return {
+      ...schedule,
+      tone: 'amber',
+      liveBadge: `⚠️ Spread Comprimido (${netSpread.toFixed(2)}% neto)`,
+      headline: isFavorableHour
+        ? `Aunque es buena hora UTC-5, el spread neto actual está comprimido (${netSpread.toFixed(2)}% < 0.50%).`
+        : `Spread neto comprimido (${netSpread.toFixed(2)}% < 0.50%) en franja competitiva.`,
+      advice:
+        'Evita entrar en guerra de precios en el Top 1–5. Reduce costos operativos o espera un ensanchamiento del spread antes de comprometer todo tu capital.',
+    };
+  }
+
+  if (netSpread >= 0.9) {
+    return {
+      ...schedule,
+      tone: 'emerald',
+      liveBadge: `🔥 Ventana Activa (${netSpread.toFixed(2)}% neto en #${pos})`,
+      headline: isFavorableHour
+        ? `Ventana óptima confirmada: buen horario UTC-5 + spread neto activo (${netSpread.toFixed(2)}% ≥ 0.90%).`
+        : `Ventana activa detectada (${netSpread.toFixed(2)}% neto ≥ 0.90%) incluso en franja competitiva.`,
+      advice: `Buen momento para publicar alrededor de la posición #${pos} y capturar margen antes de que la competencia comprima el libro.`,
+    };
+  }
+
+  return {
+    ...schedule,
+    liveBadge: `📊 Spread Moderado (${netSpread.toFixed(2)}% neto en #${pos})`,
+  };
+}
+
 function HelpTip({ label, text }) {
   const [open, setOpen] = useState(false);
   const tipId = useId();
@@ -209,11 +271,15 @@ const BenefitCalculator = ({
     }
   };
 
+  const dynamicBanner = getDynamicScheduleBanner(schedule, strategyData);
+
   const scheduleToneClasses =
-    schedule.tone === 'emerald'
+    dynamicBanner.tone === 'emerald'
       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-      : schedule.tone === 'blue'
+      : dynamicBanner.tone === 'blue'
       ? 'border-blue-500/30 bg-blue-500/10 text-blue-200'
+      : dynamicBanner.tone === 'rose'
+      ? 'border-rose-500/35 bg-rose-500/10 text-rose-200'
       : 'border-amber-500/30 bg-amber-500/10 text-amber-200';
 
   const hasValidStrategy =
@@ -227,17 +293,22 @@ const BenefitCalculator = ({
 
   return (
     <div className="flex flex-col gap-6 w-full">
-      {/* Semáforo de Horario Operativo (UTC-5) */}
+      {/* Semáforo Dinámico de Horario Operativo (UTC-5) + Spread Neto Real */}
       <div className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${scheduleToneClasses}`}>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wide">{schedule.badge}</span>
+            <span className="text-xs font-extrabold uppercase tracking-wide">{dynamicBanner.badge}</span>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-black/30 text-white/90">
-              Hora UTC-5: {schedule.timeLabel}
+              Hora UTC-5: {dynamicBanner.timeLabel}
             </span>
+            {dynamicBanner.liveBadge && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-black/35 border border-white/15 text-white">
+                {dynamicBanner.liveBadge}
+              </span>
+            )}
           </div>
           <p className="text-xs text-white/85 leading-relaxed">
-            <strong>{schedule.headline}</strong> {schedule.advice}
+            <strong>{dynamicBanner.headline}</strong> {dynamicBanner.advice}
           </p>
         </div>
       </div>

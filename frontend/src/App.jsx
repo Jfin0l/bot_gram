@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { useMarketStream, getStoredApiKey, API_KEY_STORAGE_KEY } from './hooks/useMarketStream';
+import { useState, useRef, useEffect } from 'react';
+import { useMarketStream, getStoredApiKey, consumeUrlToken, API_KEY_STORAGE_KEY } from './hooks/useMarketStream';
 import MarketGauge from './components/MarketGauge';
 import VolumeFlow from './components/VolumeFlow';
 import DepthWalls from './components/DepthWalls';
@@ -17,9 +17,18 @@ function App() {
   const [exchange, setExchange] = useState('Binance');
   const [currency, setCurrency] = useState('COP');
   const [apiKey, setApiKey] = useState(() => getStoredApiKey());
-  const [apiKeyInput, setApiKeyInput] = useState(() => getStoredApiKey());
+  const [apiKeyInput, setApiKeyInput] = useState(apiKey);
   const [showKeyModal, setShowKeyModal] = useState(false);
   const tabRefs = useRef([]);
+
+  useEffect(() => {
+    const urlToken = consumeUrlToken();
+    if (urlToken) {
+      setApiKey(urlToken);
+      setApiKeyInput(urlToken);
+      setShowKeyModal(false);
+    }
+  }, []);
 
   // Lifted state for Strategy
   const [amount, setAmount] = useState(1000000);
@@ -306,7 +315,7 @@ function App() {
               🔐 Acceso Beta — Gestión de X-API-Key
             </h2>
             <p className="text-xs text-gray-400 mb-4 leading-relaxed">
-              Ingresa o actualiza tu clave de acceso para conectar con la API de FastMoney. Se guarda localmente en este navegador (<code>localStorage</code>).
+              Ingresa o actualiza tu clave de acceso para conectar con la API de FastMoney. Se guarda localmente en este navegador (<code>localStorage</code>). Si vienes de Telegram, usa <code>/web</code> para obtener tu enlace de acceso en 1 clic.
             </p>
             {error && (
               <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-4">

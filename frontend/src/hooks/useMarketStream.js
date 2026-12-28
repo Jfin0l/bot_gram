@@ -9,13 +9,41 @@ const API_URL = import.meta.env.VITE_API_URL || "";
 const ENV_API_KEY = (import.meta.env.VITE_API_KEY || "").trim();
 export const API_KEY_STORAGE_KEY = "fastmoney_api_key";
 
-export function getStoredApiKey() {
-  if (ENV_API_KEY) return ENV_API_KEY;
+export function consumeUrlToken() {
   try {
-    return (window.localStorage.getItem(API_KEY_STORAGE_KEY) || "").trim();
+    if (typeof window === 'undefined' || !window.location) return "";
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = (params.get('token') || "").trim();
+    if (!urlToken) return "";
+
+    try {
+      window.localStorage.setItem(API_KEY_STORAGE_KEY, urlToken);
+    } catch {
+      // ignore storage errors
+    }
+
+    params.delete('token');
+    const remaining = params.toString();
+    const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ""}${window.location.hash || ""}`;
+    if (window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+    return urlToken;
   } catch {
     return "";
   }
+}
+
+export function getStoredApiKey() {
+  const urlToken = consumeUrlToken();
+  if (urlToken) return urlToken;
+  try {
+    const stored = (window.localStorage.getItem(API_KEY_STORAGE_KEY) || "").trim();
+    if (stored) return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return ENV_API_KEY;
 }
 
 export function useMarketStream(
