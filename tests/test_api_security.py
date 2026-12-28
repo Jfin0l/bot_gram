@@ -95,3 +95,51 @@ def test_ip_rate_limit_blocks_excessive_requests(monkeypatch):
         headers={"X-API-Key": "beta-secret-key-123", "X-Forwarded-For": "203.0.113.11"},
     )
     assert r_other_ip.status_code == 200
+
+
+def test_personal_web_token_auth_rotation_and_usage_logging(monkeypatch):
+    from core import user_db
+
+    monkeypatch.setenv("API_KEY", "master-secret-key-999")
+    monkeypatch.setenv("API_RATE_LIMIT_PER_MIN", "100")
+    reset_rate_limits()
+
+    telegram_id = "555000111"
+    token_v1 = user_db.get_or_create_web_token(telegram_id)
+    assert token_v1.startswith("fm_")
+    assert user_db.get_or_create_web_token(telegram_id) == token_v1
+    assert user_db.validate_web_token(token_v1) == telegram_id
+
+    app = create_app()
+    client = TestClient(app)
+
+    # 1. El token personal autentica endpoints protegidos y registra uso vinculado al telegram_id
+    r_ok = client.get(
+        "/api/v3/pulse?pair=USDT-COP&exchange=BINANCE",
+        headers={"X-API-Key": token_v1},
+    )
+    assert r_ok.status_code == 200
+
+    conn = user_db.get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT user_id, command, result FROM bot_usage_logs WHERE user_id = ? AND command = ?",
+        (telegram_id, "WEB:/api/v3/pulse"),
+    )
+    rows = cur.fetchall()
+    assert len(rows) == 1
+    assert rows[0] == (telegram_id, "WEB:/api/v3/pulse", "WEB_OK")
+
+    # 2. Rotar token invalida el anterior y habilita el nuevo
+    token_v2 = user_db.rotate_web_token(telegram_id)
+    assert token_v2 != token_v1
+    assert user_db.validate_web_token(token_v1) is None
+    assert user_db.validate_web_token(token_v2) == telegram_id
+
+    assert client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token_v1}).status_code == 401
+    assert client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token_v2}).status_code == 200
+
+    # 3. Usuario en blacklist no puede autenticarse con su web_token
+    user_db.set_blacklist_status(telegram_id, True, "test ban")
+    assert user_db.validate_web_token(token_v2) is None
+    assert client.get("/api/v3/system/pulse-meta", headers={"X-API-Key": token_v2}).status_code == 401

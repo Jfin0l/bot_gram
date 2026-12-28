@@ -41,7 +41,9 @@ def get_cors_origins() -> List[str]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from core.user_db import init_user_db
     from api.routers.market_intel import setup_api_callbacks
+    init_user_db()
     setup_api_callbacks()
     yield
 

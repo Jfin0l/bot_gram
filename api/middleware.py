@@ -5,6 +5,8 @@ import time
 from typing import Dict, Set
 from urllib.parse import parse_qs
 
+from core import user_db
+
 # Bucket ligero en memoria por IP: ip -> {"count": int, "reset": float}
 _IP_RATE_LIMITS: Dict[str, dict] = {}
 
@@ -159,11 +161,36 @@ class APIKeyMiddleware:
                 retry_after = max(1, int(bucket["reset"] - now))
                 return await self._rate_limited_response(send, limit, retry_after)
 
-        if not _is_valid_api_key(api_key, valid_keys):
+        is_master_key = _is_valid_api_key(api_key, valid_keys)
+        token_user_id = None
+        if not is_master_key:
+            token_user_id = user_db.validate_web_token(api_key)
+
+        if not is_master_key and not token_user_id:
             if scope_type == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
                 return
             return await self._unauthorized(send)
+
+        if token_user_id:
+            scope["user_id"] = token_user_id
+            started = time.monotonic()
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                elapsed = round(time.monotonic() - started, 4)
+                user_db.log_usage(
+                    user_id=token_user_id,
+                    command=f"WEB:{path}",
+                    result="WEB_OK",
+                    response_time=elapsed,
+                    details={
+                        "source": "web",
+                        "path": path,
+                        "method": scope.get("method", "WS"),
+                    },
+                )
+            return
 
         await self.app(scope, receive, send)
 

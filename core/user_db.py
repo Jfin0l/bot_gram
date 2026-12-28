@@ -1,7 +1,9 @@
 import sqlite3
 import json
+import secrets
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 import logging
 
 
@@ -78,7 +80,8 @@ def init_user_db():
             currency TEXT DEFAULT 'COP',
             exchange TEXT DEFAULT 'binance',
             tier TEXT DEFAULT 'FREE',
-            operational_cost_pct REAL DEFAULT 0.0
+            operational_cost_pct REAL DEFAULT 0.0,
+            web_token TEXT
         )
         """
     )
@@ -124,6 +127,15 @@ def init_user_db():
         cur.execute("ALTER TABLE user_preferences ADD COLUMN operational_cost_pct REAL DEFAULT 0.0")
     except sqlite3.OperationalError:
         pass
+
+    try:
+        cur.execute("ALTER TABLE user_preferences ADD COLUMN web_token TEXT")
+    except sqlite3.OperationalError:
+        pass
+
+    cur.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_preferences_web_token ON user_preferences(web_token)"
+    )
 
     conn.commit()
     pass # conn.close()
@@ -274,7 +286,7 @@ def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user:
 
     try:
         cur.execute(
-            "SELECT COUNT(*) FROM bot_usage_logs WHERE user_id = ? AND timestamp LIKE ? AND result NOT IN ('LIMIT_USER', 'CAPACITY_FULL', 'WAITLIST', 'BANNED', 'ALREADY_WAITLIST')",
+            "SELECT COUNT(*) FROM bot_usage_logs WHERE user_id = ? AND timestamp LIKE ? AND result NOT IN ('LIMIT_USER', 'CAPACITY_FULL', 'WAITLIST', 'BANNED', 'ALREADY_WAITLIST', 'WEB_OK')",
             (str(user_id), f"{today_prefix}%")
         )
         user_reqs = cur.fetchone()[0]
@@ -299,7 +311,7 @@ def check_daily_limits(user_id: str, max_users: int = 30, max_requests_per_user:
         cur.execute('''
             SELECT user_id, COUNT(*) as reqs
             FROM bot_usage_logs
-            WHERE timestamp LIKE ? AND result NOT IN ('LIMIT_USER', 'CAPACITY_FULL', 'WAITLIST', 'BANNED', 'ALREADY_WAITLIST')
+            WHERE timestamp LIKE ? AND result NOT IN ('LIMIT_USER', 'CAPACITY_FULL', 'WAITLIST', 'BANNED', 'ALREADY_WAITLIST', 'WEB_OK')
             GROUP BY user_id
         ''', (f"{today_prefix}%",))
         rows = cur.fetchall()
@@ -466,6 +478,81 @@ def set_user_operational_cost(user_id: str, cost: float):
         conn.commit()
     finally:
         pass # conn.close()
+
+
+# --- Tokens Web Personales (Dashboard Beta) ---
+
+def _new_web_token() -> str:
+    """Genera un token URL-safe de alta entropía para acceso al dashboard web."""
+    return f"fm_{secrets.token_urlsafe(24)}"
+
+
+def get_web_token(user_id: str) -> Optional[str]:
+    """Retorna el web_token actual de un telegram_id o None si aún no tiene."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT web_token FROM user_preferences WHERE user_id = ?",
+        (str(user_id),),
+    )
+    row = cur.fetchone()
+    if row and row[0]:
+        return str(row[0])
+    return None
+
+
+def rotate_web_token(user_id: str) -> str:
+    """Genera y guarda un nuevo web_token único para el telegram_id (invalida el anterior)."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    uid = str(user_id)
+    for _ in range(5):
+        token = _new_web_token()
+        try:
+            cur.execute(
+                "INSERT INTO user_preferences (user_id, web_token) VALUES (?, ?) "
+                "ON CONFLICT(user_id) DO UPDATE SET web_token=excluded.web_token",
+                (uid, token),
+            )
+            conn.commit()
+            return token
+        except sqlite3.IntegrityError:
+            continue
+    raise RuntimeError("No se pudo generar un web_token único tras múltiples intentos.")
+
+
+def get_or_create_web_token(user_id: str) -> str:
+    """Retorna el web_token existente del usuario o genera uno nuevo si no tiene."""
+    existing = get_web_token(user_id)
+    if existing:
+        return existing
+    return rotate_web_token(user_id)
+
+
+def validate_web_token(token: str) -> Optional[str]:
+    """
+    Valida un web_token y retorna el telegram_id (str) asociado si es válido
+    y el usuario no está en blacklist. Retorna None si es inválido.
+    """
+    cleaned = (token or "").strip()
+    if not cleaned:
+        return None
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT user_id FROM user_preferences WHERE web_token = ?",
+            (cleaned,),
+        )
+        row = cur.fetchone()
+        if not row or not row[0]:
+            return None
+        uid = str(row[0])
+        if is_blacklisted(uid):
+            return None
+        return uid
+    except sqlite3.OperationalError:
+        return None
 
 # --- Automatizaciones (Scheduled Tasks) ---
 
