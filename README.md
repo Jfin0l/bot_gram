@@ -2,12 +2,14 @@
 
 Terminal analítica de alta precisión para el mercado P2P. Diseñada bajo principios académicos de microestructura de mercado, proporcionando a traders herramientas para la toma de decisiones basada en datos estadísticos.
 
-- 🏗️ **Multi-Exchange Adapter**: Soporte nativo para **Binance P2P** y **Bybit P2P** integrado mediante una arquitectura de fábrica (`ExchangeFactory`).
-- 🧠 **RAM Window Optimization**: Gestión eficiente de memoria usando `@dataclass(slots=True)` y retención ajustada a 3 horas.
-- 🎯 **Strategic Dashboard v5.0**: Calculadora de beneficios integrada con simulación de posición (POS) en tiempo real basada en profit neto deseado.
-- 🔗 **Compound Pairs Architecture**: Sistema de nombres `EXCHANGE_ASSET-FIAT` (ej. `BYBIT_USDT-COP`) que permite el análisis simultáneo y comparativo de múltiples mercados sin colisión de datos.
-- 🧵 **Database Connection Pools**: Pool asíncrono seguro que elimina bloqueos (`database is locked`) y consolida escritura a largo plazo cada 10 minutos.
-- 📦 **Agnostic & Modular Ingestion**: Un único *scraper* multi-exchange unificado que ahora captura hasta **100 ads** por par para análisis profundo.
+- 🏗️ **Multi-Exchange Adapter**: Soporte nativo para **Binance P2P** y **Bybit P2P** (`ExchangeFactory`) con filtrado de anuncios inelegibles/outliers y mapeo bancario (`COP`, `VES`, `PEN`, `MXN` y `USDC-COP`).
+- 🧠 **RAM Window Optimization**: Gestión eficiente de memoria usando `@dataclass(slots=True)` y retención ajustada a 3 horas (< 300 MB en VPS).
+- 🎯 **Dashboard Web v5.0 en 2 Pestañas**:
+  1. **Calculadora y Posición**: simulación de posición (`#`), presets de costos operativos, tooltips interactivos y **Semáforo Dinámico** (franja UTC-5 + spread neto real).
+  2. **Consola Visual de Comandos (`/comandos`)**: terminal interactiva conectada a `/api/v3/viz` con caché TTL en RAM (`60s` tiempo real / `300s` históricos) y gráficos puros SVG/Tailwind (`/spread` Heatmap, `/depth` Depth Chart + muros, `/flow` Barras Divergentes y `/arbitraje` Binance vs. Bybit con fees on-chain y Break-Even).
+- 🔐 **Seguridad API y Acceso Personal (`/web`)**: Autenticación `X-API-Key` con clave maestra (`.env`) y `web_token` personal por usuario de Telegram, auto-login en 1 clic (`?token=...` + limpieza de URL), throttle de telemetría web cada 5 min y rate limiting por IP.
+- 🔗 **Compound Pairs Architecture**: Sistema de nombres `EXCHANGE_ASSET-FIAT` (ej. `BYBIT_USDT-COP`, `BINANCE_USDT-PEN`, `BINANCE_USDC-COP`) sin colisión de datos.
+- 🧵 **SQLite WAL Pool & Poda Diaria Automática**: Pool por hilo sin bloqueos (`database is locked`) y retención automática (`prune_old_records`, `days=7`) incluyendo `bot_usage_logs` y `PRAGMA wal_checkpoint(TRUNCATE)`.
 
 ## 🎓 Fundamentos Metodológicos (Manual del Estudiante)
 
@@ -35,24 +37,25 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 
 ## 🤖 Comandos Disponibles
 
-### 🛠️ Configuración y Mercado
-- `/config` — Menú interactivo de Selección de Mercado (Binance/Bybit) y Moneda Base (COP, VES, ARS, CLP).
+### 🛠️ Configuración, Acceso Web y Mercado
+- `/web` (`/web rotar`) — Genera tu `web_token` personal y enlace directo de 1 clic (`WEB_PUBLIC_URL/?token=...`) para el Dashboard Web.
+- `/config` — Menú interactivo de Selección de Mercado (Binance/Bybit), Moneda Base y costo operativo (`/config cost <valor>`).
 - `/moneda` — Acceso directo a la configuración de moneda fiat.
 - `/tasa` — Tasas oficiales basadas en **Mediana Profunda**. Soporta override: `/tasa bybit`.
-- `/ves` / `/cop` / `/ars` / `/clp` — Resumen rápido del par fiat configurado.
+- `/ves` / `/cop` / `/ars` / `/clp` — Resumen rápido del par fiat configurado (mercados soportados en `CONFIG`: `COP`, `VES`, `CLP`, `ARS`, `PEN`, `MXN` y `USDC-COP`).
 - `/disclaimer` — Marco legal y de responsabilidad de la herramienta.
 
 ### 📉 Análisis de Spread y Arbitraje
-- `/spread` — Menú interactivo de spreads (Top 5, Heatmap, Semanal).
+- `/spread` — Menú interactivo de spreads (Top 5, Heatmap 24h/7d, Semanal).
 - `/spread bybit 10` — Consulta ad-hoc para un exchange específico.
 - `/spread <banco>` — Spread filtrado por método de pago (ej: `/spread bancolombia`).
-- `/spread >X.X` — Análisis de viabilidad técnica para rentabilidad.
-- `/arbitraje` — Análisis cruzado de oportunidades de compra/venta entre puntas.
+- `/spread >X.X` — Análisis de viabilidad técnica para rentabilidad neta.
+- `/arbitraje` — Análisis cruzado de oportunidades entre puntas (y comparativa Binance vs. Bybit con fees on-chain y Break-Even en la Consola Visual Web).
 
-### 📊 Liquidez y Flujo (Volume)
-- `/volume` — Menú interactivo de volumen (Market Share, Real Flow).
-- `/depth` — Menú interactivo de profundidad (Slippage, Muros).
-- `/buckets` — Análisis de distribución de liquidez por tramos de volumen.
+### 📊 Liquidez y Flujo (Volume / Flow / Depth)
+- `/volume` (`/volume flow`) — Liquidez expuesta y rotación real de volumen (en la Consola Visual Web: `/flow` 1h/3h).
+- `/depth` (`/depth muro`) — Simulación de slippage y detección de muros de liquidez.
+- `/buckets` — Análisis de distribución de liquidez por tramos de 10 minutos.
 
 ### 👤 Inteligencia de Participantes (`/merchant`)
 - `/merchant` — Menú interactivo (Automation Intel, Market Makers).
@@ -70,9 +73,9 @@ Estandarización de la temperatura del mercado para interpretación rápida:
 
 ### 👑 Gestión y Estrategia (ADMIN/CSO)
 - `/cso` — **Consola CSO.** Dashboard interactivo exclusivo para el administrador.
-- `/user` — **Ranking de Actividad.** Top 10 de usuarios (Admin).
+- `/user` (`/user [id]`) — **Telemetría de Usuarios Beta.** Resumen de comandos usados en Telegram + consultas Web por usuario y perfil detallado (Admin).
 - `/announce [mensaje]` — **Difusión Global.** Envío masivo a toda la base de usuarios.
-- `/ban` / `/unban [user_id]` — Gestión de acceso a la terminal.
+- `/ban` / `/unban [user_id]` — Gestión de acceso a la terminal y revocación de `web_token`.
 - `/tier [user_id] [FREE|PRO|WHALE|ADMIN]` — Cambio de nivel de suscripción.
 - `/exc [user_id] [dias]` — Asignación de pases VIP temporales.
 - `/purge_autos` — Limpieza total de tareas programadas (Mantenimiento).
